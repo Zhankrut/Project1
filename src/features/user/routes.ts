@@ -1,0 +1,287 @@
+import { Router } from "express";
+import type { Response } from "express";
+import { authMiddleware } from "../../middleware/auth.js";
+import type { AuthRequest } from "../../types/index.js";
+import * as userService from "./services.js";
+
+const router = Router();
+
+/**
+ * @swagger
+ * /user/register:
+ *   post:
+ *     tags: [User]
+ *     summary: Register a new user (sends OTP email for verification)
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [username, email, password]
+ *             properties:
+ *               username:  { type: string, example: zhankrut }
+ *               firstname: { type: string, example: Zhankrut }
+ *               lastname:  { type: string, example: Verma }
+ *               email:     { type: string, format: email, example: zhankrutverma2802@gmail.com }
+ *               password:  { type: string, example: StrongPass123 }
+ *     responses:
+ *       200: { description: OTP sent to email }
+ *       400: { description: Validation error }
+ *       403: { description: User already exists }
+ */
+router.post("/register", async (req, res) => {
+  const result = await userService.registerUser(req.body);
+  res.status(result.status).json(result);
+});
+
+/**
+ * @swagger
+ * /user/verify-otp:
+ *   post:
+ *     tags: [User]
+ *     summary: Verify OTP (for registration or password reset)
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email, code, type]
+ *             properties:
+ *               email: { type: string, format: email }
+ *               code:  { type: string, example: "123456" }
+ *               type:  { type: string, enum: [REGISTER, RESET_PASSWORD, LOGIN_VERIFY] }
+ *     responses:
+ *       200: { description: OTP verified }
+ *       400: { description: Invalid or expired OTP }
+ *       429: { description: Too many attempts }
+ */
+router.post("/verify-otp", async (req, res) => {
+  const result = await userService.verifyOtp(req.body);
+  res.status(result.status).json(result);
+});
+
+/**
+ * @swagger
+ * /user/resend-otp:
+ *   post:
+ *     tags: [User]
+ *     summary: Resend OTP email
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email, type]
+ *             properties:
+ *               email: { type: string, format: email }
+ *               type:  { type: string, enum: [REGISTER, RESET_PASSWORD] }
+ *     responses:
+ *       200: { description: OTP resent }
+ *       429: { description: Too many resend attempts }
+ */
+router.post("/resend-otp", async (req, res) => {
+  const result = await userService.resendOtp(req.body.email, req.body.type);
+  res.status(result.status).json(result);
+});
+
+/**
+ * @swagger
+ * /user/login:
+ *   post:
+ *     tags: [User]
+ *     summary: Login (only for verified users)
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [password]
+ *             properties:
+ *               username: { type: string }
+ *               email:    { type: string, format: email }
+ *               password: { type: string }
+ *     responses:
+ *       200: { description: Login successful with JWT token }
+ *       401: { description: Invalid credentials }
+ *       403: { description: Email not verified }
+ *       404: { description: User not found }
+ */
+router.post("/login", async (req, res) => {
+  const result = await userService.loginUser(req.body);
+  res.status(result.status).json(result);
+});
+
+/**
+ * @swagger
+ * /user/logout:
+ *   post:
+ *     tags: [User]
+ *     summary: Logout (invalidates session in Redis)
+ *     security:
+ *       - BearerAuth: []
+ *     responses:
+ *       200: { description: Logged out }
+ */
+router.post("/logout", authMiddleware, async (req: AuthRequest, res: Response) => {
+  const result = await userService.logoutUser(req.token!, req.user!.userId);
+  res.status(result.status).json(result);
+});
+
+/**
+ * @swagger
+ * /user/forgot-password:
+ *   post:
+ *     tags: [User]
+ *     summary: Request password reset OTP
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email]
+ *             properties:
+ *               email: { type: string, format: email }
+ *     responses:
+ *       200: { description: OTP sent for password reset }
+ *       404: { description: User not found }
+ */
+router.post("/forgot-password", async (req, res) => {
+  const result = await userService.forgotPassword(req.body.email);
+  res.status(result.status).json(result);
+});
+
+/**
+ * @swagger
+ * /user/reset-password:
+ *   post:
+ *     tags: [User]
+ *     summary: Reset password using verified OTP
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email, code, newPassword]
+ *             properties:
+ *               email:       { type: string, format: email }
+ *               code:        { type: string }
+ *               newPassword: { type: string }
+ *     responses:
+ *       200: { description: Password reset }
+ *       400: { description: OTP not verified }
+ */
+router.post("/reset-password", async (req, res) => {
+  const result = await userService.resetPassword(req.body);
+  res.status(result.status).json(result);
+});
+
+/**
+ * @swagger
+ * /user/change-password:
+ *   post:
+ *     tags: [User]
+ *     summary: Change password (authenticated)
+ *     security:
+ *       - BearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email, password, newPassword]
+ *             properties:
+ *               email:       { type: string }
+ *               password:    { type: string }
+ *               newPassword: { type: string }
+ *     responses:
+ *       200: { description: Password changed }
+ *       403: { description: Current password incorrect }
+ */
+router.post("/change-password", authMiddleware, async (req: AuthRequest, res: Response) => {
+  const result = await userService.changePassword(req.body, req.token!);
+  res.status(result.status).json(result);
+});
+
+/**
+ * @swagger
+ * /user/profile:
+ *   get:
+ *     tags: [User]
+ *     summary: View user profile (cached in Redis)
+ *     security:
+ *       - BearerAuth: []
+ *     responses:
+ *       200: { description: User profile }
+ */
+router.get("/profile", authMiddleware, async (req: AuthRequest, res: Response) => {
+  const result = await userService.getProfile(req.user!.userId);
+  res.status(result.status).json(result);
+});
+
+/**
+ * @swagger
+ * /user/profile:
+ *   put:
+ *     tags: [User]
+ *     summary: Update user profile
+ *     security:
+ *       - BearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               username:  { type: string }
+ *               firstname: { type: string }
+ *               lastname:  { type: string }
+ *     responses:
+ *       200: { description: Profile updated }
+ *       403: { description: Username taken }
+ */
+router.put("/profile", authMiddleware, async (req: AuthRequest, res: Response) => {
+  const result = await userService.updateProfile(req.user!.userId, req.body);
+  res.status(result.status).json(result);
+});
+
+/**
+ * @swagger
+ * /user/account:
+ *   delete:
+ *     tags: [User]
+ *     summary: Delete user account
+ *     security:
+ *       - BearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email, password]
+ *             properties:
+ *               email:    { type: string }
+ *               password: { type: string }
+ *     responses:
+ *       200: { description: Account deleted }
+ *       403: { description: Invalid credentials }
+ */
+router.delete("/account", authMiddleware, async (req: AuthRequest, res: Response) => {
+  const result = await userService.deleteAccount(
+    req.user!.userId,
+    req.body.email,
+    req.body.password,
+    req.token!
+  );
+  res.status(result.status).json(result);
+});
+
+export default router;

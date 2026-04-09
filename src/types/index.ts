@@ -1,0 +1,146 @@
+import type { Request } from "express";
+
+// ─────────────── Auth ───────────────
+
+export interface JwtPayload {
+  userId: number;
+  username: string;
+  email: string;
+}
+
+export interface AuthRequest extends Request {
+  user?: JwtPayload;
+  token?: string;
+}
+
+// ─────────────── Service Result ───────────────
+
+export interface ServiceResult<T = unknown> {
+  success: boolean;
+  status: number;
+  data?: T;
+  error?: string;
+  message?: string;
+}
+
+// ─────────────── User ───────────────
+
+export interface RegisterInput {
+  username: string;
+  email: string;
+  password: string;
+  firstname?: string;
+  lastname?: string;
+}
+
+export interface LoginInput {
+  username?: string;
+  email?: string;
+  password: string;
+}
+
+export interface VerifyOtpInput {
+  email: string;
+  code: string;
+  type: "REGISTER" | "RESET_PASSWORD" | "LOGIN_VERIFY";
+}
+
+export interface ChangePasswordInput {
+  email: string;
+  password: string;
+  newPassword: string;
+}
+
+export interface ResetPasswordInput {
+  email: string;
+  code: string;
+  newPassword: string;
+}
+
+export interface UpdateProfileInput {
+  username?: string;
+  firstname?: string;
+  lastname?: string;
+}
+
+// ─────────────── Product ───────────────
+
+export interface CreateProductInput {
+  name: string;
+  description?: string;
+  price: number;
+  stock_quantity: number;
+  categoryId?: number;
+}
+
+export interface UpdateProductInput {
+  name?: string;
+  description?: string;
+  price?: number;
+  stock_quantity?: number;
+  categoryId?: number;
+}
+
+// ─────────────── Cart ───────────────
+
+export interface AddToCartInput {
+  product_id: number;
+  quantity: number;
+}
+
+// ─────────────── Order ───────────────
+
+export interface CreateOrderInput {
+  userId: number;
+}
+
+// ─────────────── Payment ───────────────
+
+export interface InitiatePaymentInput {
+  order_id: number;
+  payment_method: "credit_card" | "debit_card" | "upi" | "net_banking" | "cod";
+}
+
+// ─────────────── Review ───────────────
+
+export interface CreateReviewInput {
+  product_id: number;
+  rating: number;
+  comment?: string;
+}
+
+export interface UpdateReviewInput {
+  rating?: number;
+  comment?: string;
+}
+
+// ─────────────── Composer ───────────────
+
+export interface ComposerNode {
+  id: string;
+  fn: string;
+  deps: string[];
+  argMap: (input: Record<string, unknown>, results: Record<string, unknown>) => Record<string, unknown>;
+}
+
+export interface ComposerDAG {
+  description: string;
+  nodes: ComposerNode[];
+}
+
+export interface ComposerFunctionDef {
+  description: string;
+  args: string[];
+  cost: number;
+  handler: (args: Record<string, unknown>) => Promise<{ source: string; data: unknown }>;
+}
+
+export interface ExecutionLogEntry {
+  node: string;
+  fn: string;
+  status: string;
+  source?: string;
+  costUnit: number;
+  durationMs?: string;
+  reason?: string;
+}
