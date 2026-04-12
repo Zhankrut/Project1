@@ -38,9 +38,9 @@ async function initLoki(): Promise<void> {
         console.error("Loki connection error:", err.message),
     });
     logger.add(lokiTransport);
-    console.log(`✅ Loki transport connected → ${LOKI_HOST}`);
+    console.log(`Loki transport connected → ${LOKI_HOST}`);
   } catch {
-    console.warn("⚠️  winston-loki not available – logging only to console");
+    console.warn("winston-loki not available – logging only to console");
   }
 }
 

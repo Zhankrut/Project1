@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import prisma from "../../db/prisma.js";
 import { sessionSet, sessionDel, cacheGet, cacheSet, cacheDel, storeOtpAttempts } from "../../reddis/client.js";
 import { generateOtp, sendOtpEmail } from "../../utils/email.js";
+import { uploadToS3, deleteFromS3, generateS3Key } from "../../utils/s3.js";
 import logger from "../../utils/logger.js";
 import type {
   ServiceResult,
@@ -13,6 +14,7 @@ import type {
   ResetPasswordInput,
   UpdateProfileInput,
 } from "../../types/index.js";
+
 
 const JWT_SECRET = process.env.JWT_SECRET || "super-secret-jwt-key-change-this";
 const OTP_EXPIRY_MIN = 10;
@@ -49,19 +51,16 @@ export async function registerUser(input: RegisterInput): Promise<ServiceResult>
     },
   });
 
-  // Generate and store OTP
+  // Generate and store OTP in Redis (10 min TTL)
   const otp = generateOtp();
-  await prisma.otp.create({
-    data: {
-      userId: user.userId,
-      code: otp,
-      type: "REGISTER",
-      expiresAt: new Date(Date.now() + OTP_EXPIRY_MIN * 60 * 1000),
-    },
-  });
+  const otpKey = `otp:${email}:REGISTER`;
+  await cacheSet(otpKey, { code: otp, userId: user.userId, verified: false }, OTP_EXPIRY_MIN * 60);
 
   // Send OTP email
-  await sendOtpEmail(email, otp, "register");
+  const response = await sendOtpEmail(email, otp, "register");
+  if (!response) {
+    throw new Error("failed to sent the otp.")
+  }
 
   logger.info("User registered – OTP sent", { userId: user.userId, email });
 
@@ -89,26 +88,16 @@ export async function verifyOtp(input: VerifyOtpInput): Promise<ServiceResult> {
     return { success: false, status: 429, error: "Too many OTP attempts. Try again later." };
   }
 
-  const otpRecord = await prisma.otp.findFirst({
-    where: {
-      userId: user.userId,
-      code,
-      type,
-      verified: false,
-      expiresAt: { gte: new Date() },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  // Retrieve OTP from Redis
+  const otpKey = `otp:${email}:${type}`;
+  const otpRecord = await cacheGet<{ code: string; userId: number; verified: boolean }>(otpKey);
 
-  if (!otpRecord) {
+  if (!otpRecord || otpRecord.code !== code || otpRecord.verified) {
     return { success: false, status: 400, error: "Invalid or expired OTP" };
   }
 
-  // Mark OTP as verified
-  await prisma.otp.update({
-    where: { otpId: otpRecord.otpId },
-    data: { verified: true },
-  });
+  // Mark OTP as verified in Redis
+  await cacheSet(otpKey, { ...otpRecord, verified: true }, OTP_EXPIRY_MIN * 60);
 
   // If registration OTP, mark user as verified
   if (type === "REGISTER") {
@@ -142,15 +131,10 @@ export async function resendOtp(email: string, type: "REGISTER" | "RESET_PASSWOR
     return { success: false, status: 429, error: "Too many resend attempts. Wait before trying again." };
   }
 
+  // Generate and store new OTP in Redis
   const otp = generateOtp();
-  await prisma.otp.create({
-    data: {
-      userId: user.userId,
-      code: otp,
-      type,
-      expiresAt: new Date(Date.now() + OTP_EXPIRY_MIN * 60 * 1000),
-    },
-  });
+  const otpKey = `otp:${email}:${type}`;
+  await cacheSet(otpKey, { code: otp, userId: user.userId, verified: false }, OTP_EXPIRY_MIN * 60);
 
   const emailType = type === "REGISTER" ? "register" : "reset-password";
   await sendOtpEmail(email, otp, emailType);
@@ -226,15 +210,10 @@ export async function forgotPassword(email: string): Promise<ServiceResult> {
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user) return { success: false, status: 404, error: "User not found" };
 
+  // Generate and store OTP in Redis (10 min TTL)
   const otp = generateOtp();
-  await prisma.otp.create({
-    data: {
-      userId: user.userId,
-      code: otp,
-      type: "RESET_PASSWORD",
-      expiresAt: new Date(Date.now() + OTP_EXPIRY_MIN * 60 * 1000),
-    },
-  });
+  const otpKey = `otp:${email}:RESET_PASSWORD`;
+  await cacheSet(otpKey, { code: otp, userId: user.userId, verified: false }, OTP_EXPIRY_MIN * 60);
 
   await sendOtpEmail(email, otp, "reset-password");
 
@@ -251,18 +230,11 @@ export async function resetPassword(input: ResetPasswordInput): Promise<ServiceR
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user) return { success: false, status: 404, error: "User not found" };
 
-  const otpRecord = await prisma.otp.findFirst({
-    where: {
-      userId: user.userId,
-      code,
-      type: "RESET_PASSWORD",
-      verified: true,
-      expiresAt: { gte: new Date() },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  // Retrieve verified OTP from Redis
+  const otpKey = `otp:${email}:RESET_PASSWORD`;
+  const otpRecord = await cacheGet<{ code: string; userId: number; verified: boolean }>(otpKey);
 
-  if (!otpRecord) {
+  if (!otpRecord || otpRecord.code !== code || !otpRecord.verified) {
     return { success: false, status: 400, error: "Please verify OTP first" };
   }
 
@@ -272,10 +244,8 @@ export async function resetPassword(input: ResetPasswordInput): Promise<ServiceR
     data: { passwordHash: newHash },
   });
 
-  // Cleanup used OTPs
-  await prisma.otp.deleteMany({
-    where: { userId: user.userId, type: "RESET_PASSWORD" },
-  });
+  // Clean up used OTP from Redis
+  await cacheDel(otpKey);
 
   logger.info("Password reset", { userId: user.userId });
   return { success: true, status: 200, message: "Password reset successfully. Please login." };
@@ -338,7 +308,12 @@ export async function getProfile(userId: number): Promise<ServiceResult> {
 // Update Profile
 // ─────────────────────────────────────────────
 
-export async function updateProfile(userId: number, input: UpdateProfileInput): Promise<ServiceResult> {
+export async function updateProfile(
+  userId: number,
+  input: UpdateProfileInput,
+  profileImageBuffer?: Buffer,
+  fileName?: string
+): Promise<ServiceResult> {
   const { username, firstname, lastname } = input;
 
   if (username) {
@@ -348,14 +323,35 @@ export async function updateProfile(userId: number, input: UpdateProfileInput): 
     }
   }
 
+  let profileImageUrl: string | undefined;
+
+  // Handle profile image upload to S3
+  if (profileImageBuffer && fileName) {
+    const s3Key = generateS3Key("user-profiles", fileName, userId);
+    const uploadResult = await uploadToS3(s3Key, profileImageBuffer, "image/jpeg");
+
+    if (!uploadResult.success) {
+      return { success: false, status: 500, error: "Failed to upload profile image" };
+    }
+
+    profileImageUrl = uploadResult.url;
+
+    // Delete old profile image from S3 if exists
+    const currentUser = await prisma.user.findUnique({ where: { userId } });
+    if (currentUser?.profileImage) {
+      await deleteFromS3(currentUser.profileImage.split("/").slice(-3).join("/"));
+    }
+  }
+
   const updated = await prisma.user.update({
     where: { userId },
     data: {
       ...(username && { username }),
       ...(firstname !== undefined && { firstName: firstname }),
       ...(lastname !== undefined && { lastName: lastname }),
+      ...(profileImageUrl && { profileImage: profileImageUrl }),
     },
-    select: { userId: true, username: true, email: true, firstName: true, lastName: true },
+    select: { userId: true, username: true, email: true, firstName: true, lastName: true, profileImage: true },
   });
 
   await cacheDel(`user:profile:${userId}`);

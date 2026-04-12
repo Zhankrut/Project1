@@ -3,64 +3,255 @@ service: ecommerce-api
 frameworkVersion: "4"
 
 provider:
-  name: aws
-  runtime: nodejs20.x
-  stage: ${opt:stage, 'dev'}
-  region: ${opt:region, 'ap-south-1'}
-  memorySize: 512
-  timeout: 30
-  environment:
-    DATABASE_URL: ${env:DATABASE_URL, ''}
-    JWT_SECRET: ${env:JWT_SECRET, ''}
-    REDIS_URL: ${env:REDIS_URL, ''}
-    LOKI_HOST: ${env:LOKI_HOST, ''}
-    SES_REGION: ${self:provider.region}
-    SES_FROM_EMAIL: ${env:SES_FROM_EMAIL, 'noreply@ecommerce.dev'}
-    NODE_ENV: ${self:provider.stage}
-  iam:
-    role:
-      statements:
-        - Effect: Allow
-          Action:
-            - ses:SendEmail
-            - ses:SendRawEmail
-          Resource: "*"
-        - Effect: Allow
-          Action:
-            - s3:GetObject
-            - s3:PutObject
-          Resource: "arn:aws:s3:::${env:AWS_S3_BUCKET, 'ecommerce-uploads'}/*"
+    name: aws
+    runtime: nodejs20.x
+    stage: ${opt:stage, 'dev'}
+    region: ${opt:region, 'ap-south-1'}
+    memorySize: 512
+    endpointType: regional
+    timeout: 30
+
+    # 🔥 Important for LocalStack (avoids SSM issues)
+    deploymentBucket:
+        name: ecommerce-deployments-${self:provider.stage}
+
+    environment:
+        DATABASE_URL: ${env:DATABASE_URL, ''}
+        JWT_SECRET: ${env:JWT_SECRET, ''}
+        REDIS_URL: ${env:REDIS_URL, ''}
+        LOKI_HOST: ${env:LOKI_HOST, ''}
+        SES_REGION: ${self:provider.region}
+        SES_FROM_EMAIL: ${env:SES_FROM_EMAIL, 'noreply@ecommerce.dev'}
+        NODE_ENV: ${self:provider.stage}
+
+    iam:
+        role:
+            statements:
+                - Effect: Allow
+                  Action:
+                      - ses:SendEmail
+                      - ses:SendRawEmail
+                  Resource: "*"
+                - Effect: Allow
+                  Action:
+                      - s3:GetObject
+                      - s3:PutObject
+                  Resource: "arn:aws:s3:::${env:AWS_S3_BUCKET, 'ecommerce-uploads'}/*"
+                # Lambda-to-Lambda invocation permissions
+                - Effect: Allow
+                  Action:
+                      - lambda:InvokeFunction
+                  Resource: "arn:aws:lambda:${self:provider.region}:*:function:ecommerce-api-*"
+                # CloudWatch Logs for all Lambdas
+                - Effect: Allow
+                  Action:
+                      - logs:CreateLogGroup
+                      - logs:CreateLogStream
+                      - logs:PutLogEvents
+                  Resource: "arn:aws:logs:${self:provider.region}:*:*"
+
+# ✅ Built-in esbuild (Serverless v4 way)
+build:
+    esbuild:
+        bundle: true
+        minify: false
+        sourcemap: true
+        target: node20
+        format: cjs # ⚠️ safer than esm for now
+        external:
+            - "@prisma/client"
+            - "snappy"
+            - "@napi-rs/snappy"
+
+resources:
+    Resources:
+        EcommerceUploadsBucket:
+            Type: AWS::S3::Bucket
+            Properties:
+                BucketName: ecommerce-uploads-${self:provider.stage}
 
 functions:
-  api:
-    handler: src/handler.handler
-    events:
-      - http:
-          path: /
-          method: ANY
-          cors: true
-      - http:
-          path: /{proxy+}
-          method: ANY
-          cors: true
+    # ─────────────────────────────────────────────────────────────────────
+    # USER SERVICE LAMBDA - Independent Lambda handling user routes
+    # ─────────────────────────────────────────────────────────────────────
+    user-lambda:
+        handler: src/handlers/userLambda.handler
+        memorySize: 256
+        timeout: 15
+        description: User authentication and profile management
+        events:
+            - http:
+                  path: /user
+                  method: ANY
+                  cors: true
+            - http:
+                  path: /user/{proxy+}
+                  method: ANY
+                  cors: true
+        environment:
+            NODE_ENV: ${self:provider.stage}
+
+    # ─────────────────────────────────────────────────────────────────────
+    # PRODUCT SERVICE LAMBDA - Independent Lambda handling product routes
+    # ─────────────────────────────────────────────────────────────────────
+    product-lambda:
+        handler: src/handlers/productLambda.handler
+        memorySize: 256
+        timeout: 15
+        description: Product catalog, categories, and reviews
+        events:
+            - http:
+                  path: /products
+                  method: ANY
+                  cors: true
+            - http:
+                  path: /products/{proxy+}
+                  method: ANY
+                  cors: true
+            - http:
+                  path: /categories
+                  method: ANY
+                  cors: true
+            - http:
+                  path: /categories/{proxy+}
+                  method: ANY
+                  cors: true
+            - http:
+                  path: /reviews
+                  method: ANY
+                  cors: true
+            - http:
+                  path: /reviews/{proxy+}
+                  method: ANY
+                  cors: true
+        environment:
+            NODE_ENV: ${self:provider.stage}
+
+    # ─────────────────────────────────────────────────────────────────────
+    # CART SERVICE LAMBDA - Independent Lambda handling cart routes
+    # ─────────────────────────────────────────────────────────────────────
+    cart-lambda:
+        handler: src/handlers/cartLambda.handler
+        memorySize: 256
+        timeout: 15
+        description: Shopping cart management
+        events:
+            - http:
+                  path: /cart
+                  method: ANY
+                  cors: true
+            - http:
+                  path: /cart/{proxy+}
+                  method: ANY
+                  cors: true
+        environment:
+            NODE_ENV: ${self:provider.stage}
+
+    # ─────────────────────────────────────────────────────────────────────
+    # ORDER SERVICE LAMBDA - Independent Lambda handling order routes
+    # ─────────────────────────────────────────────────────────────────────
+    order-lambda:
+        handler: src/handlers/orderLambda.handler
+        memorySize: 512
+        timeout: 30
+        description: Order processing and inventory management
+        events:
+            - http:
+                  path: /orders
+                  method: ANY
+                  cors: true
+            - http:
+                  path: /orders/{proxy+}
+                  method: ANY
+                  cors: true
+            - http:
+                  path: /inventory
+                  method: ANY
+                  cors: true
+            - http:
+                  path: /inventory/{proxy+}
+                  method: ANY
+                  cors: true
+        environment:
+            NODE_ENV: ${self:provider.stage}
+
+    # ─────────────────────────────────────────────────────────────────────
+    # PAYMENT SERVICE LAMBDA - Independent Lambda handling payment routes
+    # ─────────────────────────────────────────────────────────────────────
+    payment-lambda:
+        handler: src/handlers/paymentLambda.handler
+        memorySize: 256
+        timeout: 30
+        description: Payment gateway integration
+        events:
+            - http:
+                  path: /payment
+                  method: ANY
+                  cors: true
+            - http:
+                  path: /payment/{proxy+}
+                  method: ANY
+                  cors: true
+        environment:
+            NODE_ENV: ${self:provider.stage}
+
+    # ─────────────────────────────────────────────────────────────────────
+    # ADMIN SERVICE LAMBDA - Independent Lambda handling admin routes
+    # ─────────────────────────────────────────────────────────────────────
+    admin-lambda:
+        handler: src/handlers/adminLambda.handler
+        memorySize: 512
+        timeout: 30
+        description: Admin dashboard and analytics
+        events:
+            - http:
+                  path: /admin
+                  method: ANY
+                  cors: true
+            - http:
+                  path: /admin/{proxy+}
+                  method: ANY
+                  cors: true
+        environment:
+            NODE_ENV: ${self:provider.stage}
+
+    # ═════════════════════════════════════════════════════════════════════
+    # COMPOSER ORCHESTRATOR LAMBDA - DAG-based Lambda coordination
+    # One of many Lambdas, but with special role:
+    # - Knows addresses of all other Lambdas
+    # - Holds DAG definitions showing dependencies
+    # - Orchestrates execution across Lambdas
+    # - Routes requests to coordinate multi-Lambda workflows
+    # ═════════════════════════════════════════════════════════════════════
+    composer-lambda:
+        handler: src/handlers/composerLambda.handler
+        memorySize: 512
+        timeout: 30
+        description: DAG orchestration and multi-Lambda coordination
+        events:
+            - http:
+                  path: /compose
+                  method: ANY
+                  cors: true
+            - http:
+                  path: /compose/{proxy+}
+                  method: ANY
+                  cors: true
+        environment:
+            NODE_ENV: ${self:provider.stage}
 
 plugins:
-  - serverless-esbuild
-  - serverless-offline
+    - serverless-localstack
+    - serverless-offline
 
 custom:
-  esbuild:
-    bundle: true
-    minify: false
-    sourcemap: true
-    target: node20
-    platform: node
-    format: esm
-    outputFileExtension: .mjs
-    exclude:
-      - "@prisma/client"
-    external:
-      - "@prisma/client"
-  serverless-offline:
-    httpPort: 3000
-    noPrependStageInUrl: false
+    localstack:
+        stages:
+            - dev
+        host: http://localhost
+        edgePort: 4566
+        autostart: false
+
+    serverless-offline:
+        httpPort: 3000
+        noPrependStageInUrl: false

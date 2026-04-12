@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { authMiddleware } from "../../middleware/auth.js";
+import upload from "../../middleware/upload.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as userService from "./services.js";
 
@@ -230,25 +231,28 @@ router.get("/profile", authMiddleware, async (req: AuthRequest, res: Response) =
  * /user/profile:
  *   put:
  *     tags: [User]
- *     summary: Update user profile
+ *     summary: Update user profile with optional profile image
  *     security:
  *       - BearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
- *         application/json:
+ *         multipart/form-data:
  *           schema:
  *             type: object
  *             properties:
  *               username:  { type: string }
  *               firstname: { type: string }
  *               lastname:  { type: string }
+ *               profileImage: { type: string, format: binary }
  *     responses:
  *       200: { description: Profile updated }
  *       403: { description: Username taken }
  */
-router.put("/profile", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await userService.updateProfile(req.user!.userId, req.body);
+router.put("/profile", authMiddleware, upload.single("profileImage"), async (req: AuthRequest, res: Response) => {
+  const imageBuffer = req.file?.buffer;
+  const fileName = req.file?.originalname;
+  const result = await userService.updateProfile(req.user!.userId, req.body, imageBuffer, fileName);
   res.status(result.status).json(result);
 });
 

@@ -1,10 +1,8 @@
 # Full local development stack
 # Usage: docker compose up -d
 
-version: "3.8"
-
 services:
-  # ─────────────── PostgreSQL ───────────────
+#
   postgres:
     image: postgres:16-alpine
     container_name: ecommerce-postgres
@@ -23,39 +21,44 @@ services:
       timeout: 5s
       retries: 5
 
-  # ─────────────── Redis ───────────────
   redis:
     image: redis:7-alpine
     container_name: ecommerce-redis
     restart: unless-stopped
     ports:
       - "6379:6379"
-    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru --save 900 1 --save 300 10
+    volumes:
+      - redisdata:/data  # Persistent Redis data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
 
-  # ─────────────── LocalStack (AWS emulation) ───────────────
   localstack:
     image: localstack/localstack:3.0
     container_name: ecommerce-localstack
     restart: unless-stopped
     ports:
-      - "4566:4566"       # Gateway
-      - "4510-4559:4510-4559"  # Service ports
+      - "4566:4566"
+      - "4510-4559:4510-4559"
     environment:
-      SERVICES: ses,s3
+      SERVICES: ses,s3,lambda,apigateway,sts,iam,cloudformation,ssm,logs
       DEBUG: 0
       AWS_DEFAULT_REGION: ap-south-1
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
     volumes:
-      - "./localstack:/etc/localstack/init/ready.d"
       - localstackdata:/var/lib/localstack
+      - ./localstack_s3_data:/var/lib/localstack/data/s3  # Persist S3 data
+    healthcheck:
+      test: ["CMD", "curl", "http://localhost:4566/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
-  # ─────────────── Loki (log aggregation) ───────────────
+  # ────────────── Loki (log aggregation) ───────────────
   loki:
     image: grafana/loki:2.9.0
     container_name: ecommerce-loki
@@ -91,3 +94,4 @@ services:
 volumes:
   pgdata:
   localstackdata:
+  redisdata: 

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { authMiddleware } from "../../middleware/auth.js";
+import upload from "../../middleware/upload.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as categoryService from "./services.js";
 
@@ -11,21 +12,25 @@ const router = Router();
  * /categories:
  *   post:
  *     tags: [Category]
- *     summary: Create a new category
+ *     summary: Create a new category with optional image
  *     security: [{ BearerAuth: [] }]
  *     requestBody:
  *       required: true
  *       content:
- *         application/json:
+ *         multipart/form-data:
  *           schema:
  *             type: object
+ *             required: [categoryName]
  *             properties:
  *               categoryName: { type: string, example: electronics }
+ *               image: { type: string, format: binary }
  *     responses:
  *       200: { description: Category created }
  */
-router.post("/", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await categoryService.createCategory(req.body.categoryName);
+router.post("/", authMiddleware, upload.single("image"), async (req: AuthRequest, res: Response) => {
+  const imageBuffer = req.file?.buffer;
+  const fileName = req.file?.originalname;
+  const result = await categoryService.createCategory(req.body.categoryName, imageBuffer, fileName);
   res.status(result.status).json(result);
 });
 
@@ -68,7 +73,7 @@ router.get("/:category_id", async (req, res) => {
  * /categories/{category_id}:
  *   put:
  *     tags: [Category]
- *     summary: Update category
+ *     summary: Update category with optional image
  *     security: [{ BearerAuth: [] }]
  *     parameters:
  *       - in: path
@@ -78,16 +83,19 @@ router.get("/:category_id", async (req, res) => {
  *     requestBody:
  *       required: true
  *       content:
- *         application/json:
+ *         multipart/form-data:
  *           schema:
  *             type: object
  *             properties:
  *               categoryName: { type: string }
+ *               image: { type: string, format: binary }
  *     responses:
  *       200: { description: Updated }
  */
-router.put("/:category_id", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await categoryService.updateCategory(parseInt(req.params.category_id as string), req.body.categoryName);
+router.put("/:category_id", authMiddleware, upload.single("image"), async (req: AuthRequest, res: Response) => {
+  const imageBuffer = req.file?.buffer;
+  const fileName = req.file?.originalname;
+  const result = await categoryService.updateCategory(parseInt(req.params.category_id as string), req.body.categoryName, imageBuffer, fileName);
   res.status(result.status).json(result);
 });
 

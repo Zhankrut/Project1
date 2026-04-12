@@ -82,11 +82,56 @@ export async function sendOtpEmail(
       },
     });
 
-    await sesClient.send(command);
-    logger.info("OTP email sent", { to, type });
+    const response = await sesClient.send(command);
+    if (response.$metadata.httpStatusCode != 200) {
+      return false;
+    }
+
+    return true; // ✅ added
+  } catch (err) {
+    logger.error("Failed to send OTP email", {
+      to,
+      type,
+      error: (err as Error).message,
+    });
+    return false; // ✅ added
+  }
+}
+
+/**
+ * Send a generic email via AWS SES.
+ */
+export async function sendEmail(
+  to: string,
+  subject: string,
+  body: string,
+  isHtml: boolean = true
+): Promise<boolean> {
+  try {
+    const command = new SendEmailCommand({
+      Source: SES_FROM_EMAIL,
+      Destination: { ToAddresses: [to] },
+      Message: {
+        Subject: { Data: subject, Charset: "UTF-8" },
+        Body: isHtml
+          ? { Html: { Data: body, Charset: "UTF-8" } }
+          : { Text: { Data: body, Charset: "UTF-8" } },
+      },
+    });
+
+    const response = await sesClient.send(command);
+    if (response.$metadata.httpStatusCode !== 200) {
+      return false;
+    }
+
+    logger.info("Email sent", { to, subject });
     return true;
   } catch (err) {
-    logger.error("Failed to send OTP email", { to, type, error: (err as Error).message });
+    logger.error("Failed to send email", {
+      to,
+      subject,
+      error: (err as Error).message,
+    });
     return false;
   }
 }

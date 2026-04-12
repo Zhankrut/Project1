@@ -1,6 +1,5 @@
 generator client {
   provider = "prisma-client-js"
-  output   = "../src/generated/prisma"
 }
 
 datasource db {
@@ -14,6 +13,7 @@ model User {
   email        String     @unique @db.VarChar(100)
   firstName    String?    @map("first_name") @db.VarChar(50)
   lastName     String?    @map("last_name") @db.VarChar(50)
+  profileImage String?    @map("profile_image") @db.VarChar(500)
   isVerified   Boolean    @default(false) @map("is_verified")
   createdAt    DateTime   @default(now()) @map("created_at")
   cartItems    CartItem[]
@@ -26,14 +26,14 @@ model User {
 }
 
 model Otp {
-  otpId     Int       @id @default(autoincrement()) @map("otp_id")
-  userId    Int       @map("user_id")
-  code      String    @db.VarChar(6)
-  type      OtpType   @default(REGISTER)
-  expiresAt DateTime  @map("expires_at")
-  verified  Boolean   @default(false)
-  createdAt DateTime  @default(now()) @map("created_at")
-  user      User      @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  otpId     Int      @id @default(autoincrement()) @map("otp_id")
+  userId    Int      @map("user_id")
+  code      String   @db.VarChar(6)
+  type      OtpType  @default(REGISTER)
+  expiresAt DateTime @map("expires_at")
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [userId], onDelete: Cascade)
 
   @@index([userId, type], map: "idx_otp_user_type")
   @@map("otps")
@@ -48,6 +48,7 @@ enum OtpType {
 model Category {
   categoryId Int       @id @default(autoincrement()) @map("category_id")
   name       String    @db.VarChar(100)
+  image      String?   @db.VarChar(500)
   products   Product[]
 
   @@map("categories")
@@ -59,6 +60,7 @@ model Product {
   description   String?
   price         Decimal     @db.Decimal(10, 2)
   stockQuantity Int         @map("stock_quantity")
+  image         String?     @db.VarChar(500)
   categoryId    Int?        @map("category_id")
   createdAt     DateTime    @default(now()) @map("created_at")
   category      Category?   @relation(fields: [categoryId], references: [categoryId])

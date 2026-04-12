@@ -1,4 +1,5 @@
 import type { Request } from "express";
+import type { Multer } from "multer";
 
 // ─────────────── Auth ───────────────
 
@@ -11,6 +12,7 @@ export interface JwtPayload {
 export interface AuthRequest extends Request {
   user?: JwtPayload;
   token?: string;
+  file?: Multer.File;
 }
 
 // ─────────────── Service Result ───────────────
@@ -61,6 +63,7 @@ export interface UpdateProfileInput {
   username?: string;
   firstname?: string;
   lastname?: string;
+  profileImage?: string; // S3 URL or will be handled in route
 }
 
 // ─────────────── Product ───────────────
@@ -119,13 +122,23 @@ export interface UpdateReviewInput {
 export interface ComposerNode {
   id: string;
   fn: string;
-  deps: string[];
+  deps?: string[];
+  cost?: number;
+  critical?: boolean;
+  cacheFirst?: boolean;
+  cacheTTL?: number;
   argMap: (input: Record<string, unknown>, results: Record<string, unknown>) => Record<string, unknown>;
 }
 
 export interface ComposerDAG {
+  name?: string;
   description: string;
   nodes: ComposerNode[];
+  conditionalPaths?: Array<{
+    condition: string;
+    skip: string[];
+    reason: string;
+  }>;
 }
 
 export interface ComposerFunctionDef {

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { authMiddleware } from "../../middleware/auth.js";
+import upload from "../../middleware/upload.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as productService from "./services.js";
 
@@ -10,12 +11,12 @@ const router = Router();
  * /products:
  *   post:
  *     tags: [Product]
- *     summary: Create product
+ *     summary: Create product with optional image upload
  *     security: [{ BearerAuth: [] }]
  *     requestBody:
  *       required: true
  *       content:
- *         application/json:
+ *         multipart/form-data:
  *           schema:
  *             type: object
  *             required: [name, price, stock_quantity]
@@ -25,11 +26,14 @@ const router = Router();
  *               price: { type: number }
  *               stock_quantity: { type: integer }
  *               categoryId: { type: integer }
+ *               image: { type: string, format: binary }
  *     responses:
  *       200: { description: Created }
  */
-router.post("/", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await productService.createProduct(req.body);
+router.post("/", authMiddleware, upload.single("image"), async (req: AuthRequest, res: Response) => {
+  const imageBuffer = req.file?.buffer;
+  const fileName = req.file?.originalname;
+  const result = await productService.createProduct(req.body, imageBuffer, fileName);
   res.status(result.status).json(result);
 });
 
@@ -127,18 +131,33 @@ router.get("/:product_id", async (req, res) => {
  * /products/{product_id}:
  *   put:
  *     tags: [Product]
- *     summary: Update product
+ *     summary: Update product with optional image upload
  *     security: [{ BearerAuth: [] }]
  *     parameters:
  *       - in: path
  *         name: product_id
  *         required: true
  *         schema: { type: integer }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name: { type: string }
+ *               description: { type: string }
+ *               price: { type: number }
+ *               stock_quantity: { type: integer }
+ *               categoryId: { type: integer }
+ *               image: { type: string, format: binary }
  *     responses:
  *       200: { description: Updated }
  */
-router.put("/:product_id", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await productService.updateProduct(parseInt(req.params.product_id as string), req.body);
+router.put("/:product_id", authMiddleware, upload.single("image"), async (req: AuthRequest, res: Response) => {
+  const imageBuffer = req.file?.buffer;
+  const fileName = req.file?.originalname;
+  const result = await productService.updateProduct(parseInt(req.params.product_id as string), req.body, imageBuffer, fileName);
   res.status(result.status).json(result);
 });
 
