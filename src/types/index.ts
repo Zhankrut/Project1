@@ -117,43 +117,4 @@ export interface UpdateReviewInput {
   comment?: string;
 }
 
-// ─────────────── Composer ───────────────
 
-export interface ComposerNode {
-  id: string;
-  fn: string;
-  deps?: string[];
-  cost?: number;
-  critical?: boolean;
-  cacheFirst?: boolean;
-  cacheTTL?: number;
-  argMap: (input: Record<string, unknown>, results: Record<string, unknown>) => Record<string, unknown>;
-}
-
-export interface ComposerDAG {
-  name?: string;
-  description: string;
-  nodes: ComposerNode[];
-  conditionalPaths?: Array<{
-    condition: string;
-    skip: string[];
-    reason: string;
-  }>;
-}
-
-export interface ComposerFunctionDef {
-  description: string;
-  args: string[];
-  cost: number;
-  handler: (args: Record<string, unknown>) => Promise<{ source: string; data: unknown }>;
-}
-
-export interface ExecutionLogEntry {
-  node: string;
-  fn: string;
-  status: string;
-  source?: string;
-  costUnit: number;
-  durationMs?: string;
-  reason?: string;
-}

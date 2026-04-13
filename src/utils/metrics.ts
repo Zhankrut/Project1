@@ -10,13 +10,6 @@ export const httpRequestDuration = new client.Histogram({
   buckets: [0.01, 0.05, 0.1, 0.3, 0.5, 1, 2, 5, 10],
 });
 
-export const composerDuration = new client.Histogram({
-  name: "ecommerce_composer_duration_seconds",
-  help: "Duration of the composer function execution",
-  labelNames: ["composition_type"] as const,
-  buckets: [0.01, 0.05, 0.1, 0.3, 0.5, 1, 2, 5],
-});
-
 export const httpRequestTotal = new client.Counter({
   name: "ecommerce_http_requests_total",
   help: "Total number of HTTP requests",

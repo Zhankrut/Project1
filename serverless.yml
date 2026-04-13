@@ -215,31 +215,6 @@ functions:
         environment:
             NODE_ENV: ${self:provider.stage}
 
-    # ═════════════════════════════════════════════════════════════════════
-    # COMPOSER ORCHESTRATOR LAMBDA - DAG-based Lambda coordination
-    # One of many Lambdas, but with special role:
-    # - Knows addresses of all other Lambdas
-    # - Holds DAG definitions showing dependencies
-    # - Orchestrates execution across Lambdas
-    # - Routes requests to coordinate multi-Lambda workflows
-    # ═════════════════════════════════════════════════════════════════════
-    composer-lambda:
-        handler: src/handlers/composerLambda.handler
-        memorySize: 512
-        timeout: 30
-        description: DAG orchestration and multi-Lambda coordination
-        events:
-            - http:
-                  path: /compose
-                  method: ANY
-                  cors: true
-            - http:
-                  path: /compose/{proxy+}
-                  method: ANY
-                  cors: true
-        environment:
-            NODE_ENV: ${self:provider.stage}
-
 plugins:
     - serverless-localstack
     - serverless-offline

@@ -22,7 +22,6 @@ import orderRoutes from "./features/orders/routes.js";
 import paymentRoutes from "./features/payment/routes.js";
 import reviewRoutes from "./features/reviews/routes.js";
 import inventoryRoutes from "./features/inventory/routes.js";
-import composerRoutes from "./features/composer/routes.js";
 import adminRoutes from "./features/admin/routes.js";
 
 const app = express();
@@ -73,7 +72,6 @@ app.use("/orders", orderRoutes);
 app.use("/payments", paymentRoutes);
 app.use("/reviews", reviewRoutes);
 app.use("/inventory", inventoryRoutes);
-app.use("/compose", composerRoutes);
 app.use("/admin", adminRoutes);
 
 // ─── 404 ───

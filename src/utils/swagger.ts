@@ -4,7 +4,7 @@ const swaggerDefinition = {
     title: "E-Commerce Serverless API",
     version: "1.0.0",
     description:
-      "Cost-Aware Serverless API Composition – E-commerce backend with DAG/DFS composer, OTP email auth, Redis caching, Prometheus metrics, and Loki logging.",
+      "E-commerce backend with OTP email auth, Redis caching, Prometheus metrics, and Loki logging.",
     contact: { name: "Zhankrut", email: "zhankrutverma2802@gmail.com" },
   },
   servers: [
@@ -25,7 +25,6 @@ const swaggerDefinition = {
     { name: "Payment", description: "Payment processing" },
     { name: "Review", description: "Product reviews" },
     { name: "Inventory", description: "Stock management" },
-    { name: "Composer", description: "Cost-aware API composition" },
     { name: "Admin", description: "Administrative endpoints" },
   ],
 };
