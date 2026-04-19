@@ -77,7 +77,7 @@ async function createS3Bucket(bucketName: string) {
             Bucket: bucketName,
             CreateBucketConfiguration:
                 process.env.SES_REGION !== 'us-east-1'
-                    ? { LocationConstraint: process.env.SES_REGION || 'ap-south-1' }
+                    ? { LocationConstraint: (process.env.SES_REGION || 'ap-south-1') as any }
                     : undefined,
         });
 

@@ -32,7 +32,9 @@
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
     "docker:build": "docker build -t ecommerce-api .",
-    "full:setup": "npm run docker:up && sleep 5 && npm run setup && npm run dev"
+    "full:setup": "npm run docker:up && sleep 5 && npm run setup && npm run dev",
+    "docs": "node scripts/generate-api-docs.mjs",
+    "docs:watch": "nodemon --exec 'npm run docs' --watch src/features"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1029.0",

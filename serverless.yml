@@ -66,16 +66,6 @@ provider:
                       - ssm:GetParameter
                       - ssm:GetParameters
                   Resource: "arn:aws:ssm:${self:provider.region}:*:parameter/ecommerce/*"
-                # DynamoDB (if using sessions)
-                - Effect: Allow
-                  Action:
-                      - dynamodb:GetItem
-                      - dynamodb:PutItem
-                      - dynamodb:UpdateItem
-                      - dynamodb:DeleteItem
-                      - dynamodb:Query
-                      - dynamodb:Scan
-                  Resource: "arn:aws:dynamodb:${self:provider.region}:*:table/ecommerce-*"
 
 # ✅ Built-in esbuild (Serverless v4 way)
 build:
