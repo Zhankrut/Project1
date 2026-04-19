@@ -12,8 +12,6 @@ import logger from '../utils/logger.js';
 
 // Import feature routes
 import productRoutes from '../features/products/routes.js';
-import categoryRoutes from '../features/categories/routes.js';
-import reviewRoutes from '../features/reviews/routes.js';
 
 // Create Express app for this Lambda
 const app: Application = express();
@@ -28,9 +26,7 @@ app.get('/health', (req: Request, res: Response) => {
 });
 
 // Mount routes
-app.use('/products', productRoutes);
-app.use('/categories', categoryRoutes);
-app.use('/reviews', reviewRoutes);
+app.use('/', productRoutes);
 
 // Error handler
 app.use((err: Error, req: Request, res: Response) => {

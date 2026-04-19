@@ -12,7 +12,6 @@ import logger from '../utils/logger.js';
 
 // Import feature routes
 import orderRoutes from '../features/orders/routes.js';
-import inventoryRoutes from '../features/inventory/routes.js';
 
 // Create Express app for this Lambda
 const app: Application = express();
@@ -27,8 +26,7 @@ app.get('/health', (req: Request, res: Response) => {
 });
 
 // Mount routes
-app.use('/orders', orderRoutes);
-app.use('/inventory', inventoryRoutes);
+app.use('/', orderRoutes);
 
 // Error handler
 app.use((err: Error, req: Request, res: Response) => {

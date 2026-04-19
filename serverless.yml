@@ -16,27 +16,38 @@ provider:
         name: ecommerce-deployments-${self:provider.stage}
 
     environment:
-        DATABASE_URL: ${env:DATABASE_URL, ''}
-        JWT_SECRET: ${env:JWT_SECRET, ''}
-        REDIS_URL: ${env:REDIS_URL, ''}
-        LOKI_HOST: ${env:LOKI_HOST, ''}
+        DATABASE_URL: ${env:DATABASE_URL, 'postgresql://postgres:postgres@postgres:5432/ecommerce'}
+        JWT_SECRET: ${env:JWT_SECRET, 'super-secret-jwt-key-change-this'}
+        REDIS_URL: ${env:REDIS_URL, 'redis://redis:6379'}
+        LOKI_HOST: ${env:LOKI_HOST, 'http://loki:3100'}
         SES_REGION: ${self:provider.region}
         SES_FROM_EMAIL: ${env:SES_FROM_EMAIL, 'noreply@ecommerce.dev'}
+        AWS_S3_BUCKET: ${env:AWS_S3_BUCKET, 'ecommerce-uploads'}
+        AWS_ENDPOINT_URL: ${env:AWS_ENDPOINT_URL, ''}
         NODE_ENV: ${self:provider.stage}
+        PRISMA_SKIP_VALIDATION: true
 
     iam:
         role:
             statements:
+                # SES - Send and verify email
                 - Effect: Allow
                   Action:
                       - ses:SendEmail
                       - ses:SendRawEmail
+                      - ses:VerifyEmailIdentity
                   Resource: "*"
+                # S3 - Read/write uploads
                 - Effect: Allow
                   Action:
+                      - s3:CreateBucket
                       - s3:GetObject
                       - s3:PutObject
-                  Resource: "arn:aws:s3:::${env:AWS_S3_BUCKET, 'ecommerce-uploads'}/*"
+                      - s3:DeleteObject
+                      - s3:ListBucket
+                  Resource:
+                      - "arn:aws:s3:::${env:AWS_S3_BUCKET, 'ecommerce-uploads'}"
+                      - "arn:aws:s3:::${env:AWS_S3_BUCKET, 'ecommerce-uploads'}/*"
                 # Lambda-to-Lambda invocation permissions
                 - Effect: Allow
                   Action:
@@ -49,6 +60,22 @@ provider:
                       - logs:CreateLogStream
                       - logs:PutLogEvents
                   Resource: "arn:aws:logs:${self:provider.region}:*:*"
+                # SSM for parameter store
+                - Effect: Allow
+                  Action:
+                      - ssm:GetParameter
+                      - ssm:GetParameters
+                  Resource: "arn:aws:ssm:${self:provider.region}:*:parameter/ecommerce/*"
+                # DynamoDB (if using sessions)
+                - Effect: Allow
+                  Action:
+                      - dynamodb:GetItem
+                      - dynamodb:PutItem
+                      - dynamodb:UpdateItem
+                      - dynamodb:DeleteItem
+                      - dynamodb:Query
+                      - dynamodb:Scan
+                  Resource: "arn:aws:dynamodb:${self:provider.region}:*:table/ecommerce-*"
 
 # ✅ Built-in esbuild (Serverless v4 way)
 build:
@@ -64,13 +91,23 @@ build:
             - "@napi-rs/snappy"
 
 resources:
-    Resources:
-        EcommerceUploadsBucket:
-            Type: AWS::S3::Bucket
-            Properties:
-                BucketName: ecommerce-uploads-${self:provider.stage}
+    # S3 bucket is now created by setupLambda instead of CloudFormation
+    # This works better with LocalStack
+    Resources: {}
 
 functions:
+    # ─────────────────────────────────────────────────────────────────────
+    # SETUP LAMBDA - Infrastructure initialization (runs once per deployment)
+    # ─────────────────────────────────────────────────────────────────────
+    setup-lambda:
+        handler: src/handlers/setupLambda.handler
+        memorySize: 512
+        timeout: 60
+        description: Setup SES verification, S3 bucket, and database initialization
+        reservedConcurrency: 1 # Only run once at a time
+        environment:
+            NODE_ENV: ${self:provider.stage}
+
     # ─────────────────────────────────────────────────────────────────────
     # USER SERVICE LAMBDA - Independent Lambda handling user routes
     # ─────────────────────────────────────────────────────────────────────
@@ -98,7 +135,7 @@ functions:
         handler: src/handlers/productLambda.handler
         memorySize: 256
         timeout: 15
-        description: Product catalog, categories, and reviews
+        description: Product catalog management
         events:
             - http:
                   path: /products
@@ -108,6 +145,18 @@ functions:
                   path: /products/{proxy+}
                   method: ANY
                   cors: true
+        environment:
+            NODE_ENV: ${self:provider.stage}
+
+    # ─────────────────────────────────────────────────────────────────────
+    # CATEGORIES SERVICE LAMBDA - Independent Lambda handling categories
+    # ─────────────────────────────────────────────────────────────────────
+    categories-lambda:
+        handler: src/handlers/categoriesLambda.handler
+        memorySize: 256
+        timeout: 15
+        description: Product categories management
+        events:
             - http:
                   path: /categories
                   method: ANY
@@ -116,6 +165,18 @@ functions:
                   path: /categories/{proxy+}
                   method: ANY
                   cors: true
+        environment:
+            NODE_ENV: ${self:provider.stage}
+
+    # ─────────────────────────────────────────────────────────────────────
+    # REVIEWS SERVICE LAMBDA - Independent Lambda handling product reviews
+    # ─────────────────────────────────────────────────────────────────────
+    reviews-lambda:
+        handler: src/handlers/reviewsLambda.handler
+        memorySize: 256
+        timeout: 15
+        description: Product reviews management
+        events:
             - http:
                   path: /reviews
                   method: ANY
@@ -154,7 +215,7 @@ functions:
         handler: src/handlers/orderLambda.handler
         memorySize: 512
         timeout: 30
-        description: Order processing and inventory management
+        description: Order processing and management
         events:
             - http:
                   path: /orders
@@ -164,6 +225,18 @@ functions:
                   path: /orders/{proxy+}
                   method: ANY
                   cors: true
+        environment:
+            NODE_ENV: ${self:provider.stage}
+
+    # ─────────────────────────────────────────────────────────────────────
+    # INVENTORY SERVICE LAMBDA - Independent Lambda handling inventory
+    # ─────────────────────────────────────────────────────────────────────
+    inventory-lambda:
+        handler: src/handlers/inventoryLambda.handler
+        memorySize: 256
+        timeout: 30
+        description: Product inventory and stock management
+        events:
             - http:
                   path: /inventory
                   method: ANY

@@ -49,14 +49,23 @@ services:
       AWS_DEFAULT_REGION: ap-south-1
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
+      DOCKER_HOST: unix:///var/run/docker.sock
+      AWS_ENDPOINT_URL: http://localstack:4566
     volumes:
       - localstackdata:/var/lib/localstack
-      - ./localstack_s3_data:/var/lib/localstack/data/s3  # Persist S3 data
+      - ./localstack_s3_data:/tmp/s3  # S3 data persistence
+      - ./localstack/init-aws.sh:/docker-entrypoint-initawslocal.d/init-aws.sh  # Run init on startup
+      - /var/run/docker.sock:/var/run/docker.sock  # Docker access for Lambda
     healthcheck:
       test: ["CMD", "curl", "http://localhost:4566/health"]
       interval: 5s
       timeout: 3s
       retries: 5
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   # ────────────── Loki (log aggregation) ───────────────
   loki:
@@ -66,6 +75,13 @@ services:
     ports:
       - "3100:3100"
     command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./loki-config.yaml:/etc/loki/local-config.yaml
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3100/loki/api/v1/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   # ─────────────── Prometheus (metrics) ───────────────
   prometheus:
