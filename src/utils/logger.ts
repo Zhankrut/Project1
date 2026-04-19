@@ -1,8 +1,9 @@
 import winston from "winston";
+import LokiTransport from "winston-loki";
 
 const { combine, timestamp, printf, colorize, json } = winston.format;
 
-const LOKI_HOST = process.env.LOKI_HOST || "http://localhost:3100";
+const LOKI_HOST = process.env.LOKI_HOST || "http://127.0.0.1:3100";
 
 const consoleFormat = printf(({ level, message, timestamp: ts, ...meta }) => {
   const metaStr = Object.keys(meta).length ? ` ${JSON.stringify(meta)}` : "";
@@ -21,29 +22,23 @@ const logger = winston.createLogger({
         consoleFormat
       ),
     }),
-  ],
-});
 
-// Connect Loki transport (non-blocking)
-async function initLoki(): Promise<void> {
-  try {
-    const { default: LokiTransport } = await import("winston-loki");
-    const lokiTransport = new LokiTransport({
+    new LokiTransport({
       host: LOKI_HOST,
-      labels: { app: "ecommerce-api" },
+      labels: {
+        app: "ecommerce-api",
+      },
       json: true,
       format: json(),
       replaceTimestamp: true,
-      onConnectionError: (err: Error) =>
-        console.error("Loki connection error:", err.message),
-    });
-    logger.add(lokiTransport);
-    console.log(`Loki transport connected → ${LOKI_HOST}`);
-  } catch {
-    console.warn("winston-loki not available – logging only to console");
-  }
-}
+      batching: true,
+      interval: 5,
 
-initLoki();
+      onConnectionError: (err: Error) => {
+        console.error("❌ Loki error:", err);
+      },
+    }),
+  ],
+});
 
 export default logger;

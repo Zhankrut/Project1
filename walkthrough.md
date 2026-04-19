@@ -14,7 +14,7 @@ graph TD
     Express --> RateLimit[Redis Rate Limiter]
     RateLimit --> Metrics[Prometheus + Loki Middleware]
     Metrics --> Router{Route Matching}
-    
+
     Router --> User[User Auth]
     Router --> Products[Products]
     Router --> Categories[Categories]
@@ -25,13 +25,13 @@ graph TD
     Router --> Inventory[Inventory]
     Router --> Admin[Admin]
     Router --> Composer[Composer DAG Engine]
-    
+
     User & Products & Cart & Orders --> Redis[(Redis Cache)]
     User & Products & Cart & Orders --> DB[(PostgreSQL via Prisma)]
     Composer --> |DFS Topological Sort| FnRegistry[Function Registry]
     FnRegistry --> Redis
     FnRegistry --> DB
-    
+
     Express --> SwaggerUI[Swagger /api-docs]
     Express --> PromMetrics[Prometheus /metrics]
     Express --> Handler[serverless-http → AWS Lambda]
@@ -83,14 +83,14 @@ Project1/
 
 ## Redis Utilization (Full)
 
-| Feature | Redis Usage | Key Pattern |
-|---------|-------------|-------------|
-| **Caching** | GET endpoints cached (products, categories, cart, orders, reviews, inventory, admin) | `products:*`, `categories:*`, `cart:{userId}`, etc. |
-| **Sessions** | JWT sessions stored in Redis; logout actually invalidates token | `session:{jwt_token}` |
-| **Rate Limiting** | Per-user/IP rate limiting via INCR + EXPIRE | `ratelimit:{identifier}` |
-| **Distributed Locks** | Order creation and inventory updates use SET NX to prevent overselling | `lock:order:create:{userId}`, `lock:inventory:{productId}` |
-| **Cache Invalidation** | Pattern-based invalidation on mutations (e.g., creating a product invalidates `products:*`) | Uses `KEYS` + `DEL` |
-| **Composer Caching** | Composer skips function execution when cached data is fresh, saving cost | `composer:product:*`, `composer:reviews:*`, etc. |
+| Feature                | Redis Usage                                                                                 | Key Pattern                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| **Caching**            | GET endpoints cached (products, categories, cart, orders, reviews, inventory, admin)        | `products:*`, `categories:*`, `cart:{userId}`, etc.        |
+| **Sessions**           | JWT sessions stored in Redis; logout actually invalidates token                             | `session:{jwt_token}`                                      |
+| **Rate Limiting**      | Per-user/IP rate limiting via INCR + EXPIRE                                                 | `ratelimit:{identifier}`                                   |
+| **Distributed Locks**  | Order creation and inventory updates use SET NX to prevent overselling                      | `lock:order:create:{userId}`, `lock:inventory:{productId}` |
+| **Cache Invalidation** | Pattern-based invalidation on mutations (e.g., creating a product invalidates `products:*`) | Uses `KEYS` + `DEL`                                        |
+| **Composer Caching**   | Composer skips function execution when cached data is fresh, saving cost                    | `composer:product:*`, `composer:reviews:*`, etc.           |
 
 ---
 
@@ -108,16 +108,19 @@ The Composer is the **core** of the project. When `/compose/product/:id` is call
 
 ## Prometheus & Loki
 
-| Metric | Type | Description |
-|--------|------|-------------|
+| Metric                                    | Type      | Description                              |
+| ----------------------------------------- | --------- | ---------------------------------------- |
 | `ecommerce_http_request_duration_seconds` | Histogram | Request latency by method, route, status |
-| `ecommerce_http_requests_total` | Counter | Total requests by method, route, status |
-| `ecommerce_composer_duration_seconds` | Histogram | Composer function execution time |
-| `ecommerce_cache_hit_total` | Counter | Redis cache hits |
-| `ecommerce_cache_miss_total` | Counter | Redis cache misses |
-| `ecommerce_db_query_duration_seconds` | Histogram | Database query latency |
+| `ecommerce_http_requests_total`           | Counter   | Total requests by method, route, status  |
+| `ecommerce_composer_duration_seconds`     | Histogram | Composer function execution time         |
+| `ecommerce_cache_hit_total`               | Counter   | Redis cache hits                         |
+| `ecommerce_cache_miss_total`              | Counter   | Redis cache misses                       |
+| `ecommerce_db_query_duration_seconds`     | Histogram | Database query latency                   |
 
 Every request is also logged to **Loki** (via Winston) with: method, path, status code, duration in ms, user agent, and IP.
+
+docker exec -it <container_name> awslocal ses verify-email-identity --email-address noreply@ecommerce.dev
+docker exec -it <container_name> awslocal s3 mb bucketname
 
 ---
 
@@ -138,6 +141,7 @@ npm run dev
 ```
 
 Then open:
+
 - **Swagger UI**: http://localhost:4000/api-docs
 - **Prometheus metrics**: http://localhost:4000/metrics
 - **Grafana**: http://localhost:3001 (admin/admin)
