@@ -1,42 +1,45 @@
 service: ecommerce-api
 
-frameworkVersion: "4"
+# frameworkVersion: "4"
+
+custom:
+    defaultUploadBucketName: ${self:service}-${self:provider.stage}-uploads
+    uploadBucketName: ${self:custom.defaultUploadBucketName}
+    serverless-offline:
+        httpPort: 3000
+        noPrependStageInUrl: false
 
 provider:
     name: aws
     runtime: nodejs20.x
     stage: ${opt:stage, 'dev'}
+    profile: default
     region: ${opt:region, 'ap-south-1'}
     memorySize: 512
     endpointType: regional
-    timeout: 30
-
-    # 🔥 Important for LocalStack (avoids SSM issues)
-    deploymentBucket:
-        name: ecommerce-deployments-${self:provider.stage}
+    apiGateway:
+        binaryMediaTypes:
+            - "multipart/form-data"
+            - "image/*"
+    timeout: 29
+    tracing:
+        lambda: true
+        apiGateway: true
 
     environment:
         DATABASE_URL: ${env:DATABASE_URL, 'postgresql://postgres:postgres@postgres:5432/ecommerce'}
         JWT_SECRET: ${env:JWT_SECRET, 'super-secret-jwt-key-change-this'}
-        REDIS_URL: ${env:REDIS_URL, 'redis://redis:6379'}
-        LOKI_HOST: ${env:LOKI_HOST, 'http://loki:3100'}
-        SES_REGION: ${self:provider.region}
-        SES_FROM_EMAIL: ${env:SES_FROM_EMAIL, 'noreply@ecommerce.dev'}
-        AWS_S3_BUCKET: ${env:AWS_S3_BUCKET, 'ecommerce-uploads'}
-        AWS_ENDPOINT_URL: ${env:AWS_ENDPOINT_URL, ''}
+        UPSTASH_REDIS_REST_URL: ${env:UPSTASH_REDIS_REST_URL, ''}
+        UPSTASH_REDIS_REST_TOKEN: ${env:UPSTASH_REDIS_REST_TOKEN, ''}
+        RESEND_API_KEY: ${env:RESEND_API_KEY, ''}
+        RESEND_FROM_EMAIL: ${env:RESEND_FROM_EMAIL, 'onboarding@resend.dev'}
+        AWS_S3_BUCKET: ${self:custom.uploadBucketName}
+        # AWS_ENDPOINT_URL: ${env:AWS_ENDPOINT_URL, ''}
         NODE_ENV: ${self:provider.stage}
-        PRISMA_SKIP_VALIDATION: true
 
     iam:
         role:
             statements:
-                # SES - Send and verify email
-                - Effect: Allow
-                  Action:
-                      - ses:SendEmail
-                      - ses:SendRawEmail
-                      - ses:VerifyEmailIdentity
-                  Resource: "*"
                 # S3 - Read/write uploads
                 - Effect: Allow
                   Action:
@@ -46,8 +49,8 @@ provider:
                       - s3:DeleteObject
                       - s3:ListBucket
                   Resource:
-                      - "arn:aws:s3:::${env:AWS_S3_BUCKET, 'ecommerce-uploads'}"
-                      - "arn:aws:s3:::${env:AWS_S3_BUCKET, 'ecommerce-uploads'}/*"
+                      - "arn:aws:s3:::${self:custom.uploadBucketName}"
+                      - "arn:aws:s3:::${self:custom.uploadBucketName}/*"
                 # Lambda-to-Lambda invocation permissions
                 - Effect: Allow
                   Action:
@@ -72,32 +75,62 @@ build:
     esbuild:
         bundle: true
         minify: false
-        sourcemap: true
+        sourcemap: false
         target: node20
-        format: cjs # ⚠️ safer than esm for now
+        format: esm
+        banner:
+            js: "import { createRequire } from 'module'; import { fileURLToPath } from 'url'; import { dirname } from 'path'; const require = createRequire(import.meta.url); const __filename = fileURLToPath(import.meta.url); const __dirname = dirname(import.meta.url);"
         external:
-            - "@prisma/client"
+            - "pg"
+            - "pg-native"
             - "snappy"
             - "@napi-rs/snappy"
 
+package:
+    individually: true
+    patterns:
+        - "!**/*.md"
+        - "!docs/**"
+        - "!localstack/**"
+        - "!localstack_s3_data/**"
+        - "!undefined/**"
+        - "!node_modules/typescript/**"
+        - "!node_modules/@types/**"
+        - "!node_modules/prisma/**"
+        - "!node_modules/@prisma/**"
+        - "!node_modules/@prisma/studio-core/**"
+        - "!node_modules/@prisma/dev/**"
+        - "!node_modules/@electric-sql/**"
+        - "!node_modules/react/**"
+        - "!node_modules/react-dom/**"
+        - "!node_modules/chart.js/**"
+
 resources:
-    # S3 bucket is now created by setupLambda instead of CloudFormation
-    # This works better with LocalStack
-    Resources: {}
+    Resources:
+        UploadsBucket:
+            Type: AWS::S3::Bucket
+            Properties:
+                BucketName: ${self:custom.uploadBucketName}
+                PublicAccessBlockConfiguration:
+                    BlockPublicAcls: false
+                    BlockPublicPolicy: false
+                    IgnorePublicAcls: false
+                    RestrictPublicBuckets: false
+
+        UploadsBucketPolicy:
+            Type: AWS::S3::BucketPolicy
+            Properties:
+                Bucket: !Ref UploadsBucket
+                PolicyDocument:
+                    Version: "2012-10-17"
+                    Statement:
+                        - Effect: Allow
+                          Principal: "*"
+                          Action: s3:GetObject
+                          # This specifically makes ONLY the user-profiles folder public
+                          Resource: "arn:aws:s3:::${self:custom.uploadBucketName}/user-profiles/*"
 
 functions:
-    # ─────────────────────────────────────────────────────────────────────
-    # SETUP LAMBDA - Infrastructure initialization (runs once per deployment)
-    # ─────────────────────────────────────────────────────────────────────
-    setup-lambda:
-        handler: src/handlers/setupLambda.handler
-        memorySize: 512
-        timeout: 60
-        description: Setup SES verification, S3 bucket, and database initialization
-        reservedConcurrency: 1 # Only run once at a time
-        environment:
-            NODE_ENV: ${self:provider.stage}
-
     # ─────────────────────────────────────────────────────────────────────
     # USER SERVICE LAMBDA - Independent Lambda handling user routes
     # ─────────────────────────────────────────────────────────────────────
@@ -204,7 +237,7 @@ functions:
     order-lambda:
         handler: src/handlers/orderLambda.handler
         memorySize: 512
-        timeout: 30
+        timeout: 25
         description: Order processing and management
         events:
             - http:
@@ -224,7 +257,7 @@ functions:
     inventory-lambda:
         handler: src/handlers/inventoryLambda.handler
         memorySize: 256
-        timeout: 30
+        timeout: 25
         description: Product inventory and stock management
         events:
             - http:
@@ -244,7 +277,7 @@ functions:
     payment-lambda:
         handler: src/handlers/paymentLambda.handler
         memorySize: 256
-        timeout: 30
+        timeout: 25
         description: Payment gateway integration
         events:
             - http:
@@ -264,7 +297,7 @@ functions:
     admin-lambda:
         handler: src/handlers/adminLambda.handler
         memorySize: 512
-        timeout: 30
+        timeout: 25
         description: Admin dashboard and analytics
         events:
             - http:
@@ -279,17 +312,5 @@ functions:
             NODE_ENV: ${self:provider.stage}
 
 plugins:
-    - serverless-localstack
     - serverless-offline
-
-custom:
-    localstack:
-        stages:
-            - dev
-        host: http://localhost
-        edgePort: 4566
-        autostart: false
-
-    serverless-offline:
-        httpPort: 3000
-        noPrependStageInUrl: false
+    - serverless-plugin-typescript

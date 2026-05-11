@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { authMiddleware } from "../../middleware/auth.js";
+import { requireRole } from "../../middleware/roleGuard.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as adminService from "./services.js";
 
@@ -10,12 +11,13 @@ const router = Router();
  * /admin/users:
  *   get:
  *     tags: [Admin]
- *     summary: Get all users
+ *     summary: Get all users (ADMIN only)
  *     security: [{ BearerAuth: [] }]
  *     responses:
  *       200: { description: Users }
+ *       403: { description: Admin access required }
  */
-router.get("/users", authMiddleware, async (_req: AuthRequest, res: Response) => {
+router.get("/users", authMiddleware, requireRole("ADMIN"), async (_req: AuthRequest, res: Response) => {
   const result = await adminService.getAllUsers();
   res.status(result.status).json(result);
 });
@@ -24,13 +26,47 @@ router.get("/users", authMiddleware, async (_req: AuthRequest, res: Response) =>
  * /admin/orders:
  *   get:
  *     tags: [Admin]
- *     summary: Get all orders
+ *     summary: Get all orders (ADMIN only)
  *     security: [{ BearerAuth: [] }]
  *     responses:
  *       200: { description: Orders }
+ *       403: { description: Admin access required }
  */
-router.get("/orders", authMiddleware, async (_req: AuthRequest, res: Response) => {
+router.get("/orders", authMiddleware, requireRole("ADMIN"), async (_req: AuthRequest, res: Response) => {
   const result = await adminService.getAllOrders();
+  res.status(result.status).json(result);
+});
+
+/** @swagger
+ * /admin/orders/{order_id}/status:
+ *   put:
+ *     tags: [Admin]
+ *     summary: Update order status (ADMIN only)
+ *     security: [{ BearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: order_id
+ *         required: true
+ *         schema: { type: integer }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [status]
+ *             properties:
+ *               status: { type: string, enum: [pending, confirmed, processing, shipped, delivered, cancelled] }
+ *     responses:
+ *       200: { description: Order status updated }
+ *       404: { description: Order not found }
+ *       403: { description: Admin access required }
+ */
+router.put("/orders/:order_id/status", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res: Response) => {
+  const result = await adminService.updateOrderStatus(
+    parseInt(req.params.order_id as string),
+    req.body.status
+  );
   res.status(result.status).json(result);
 });
 
@@ -38,12 +74,13 @@ router.get("/orders", authMiddleware, async (_req: AuthRequest, res: Response) =
  * /admin/payments:
  *   get:
  *     tags: [Admin]
- *     summary: Get all payments
+ *     summary: Get all payments (ADMIN only)
  *     security: [{ BearerAuth: [] }]
  *     responses:
  *       200: { description: Payments }
+ *       403: { description: Admin access required }
  */
-router.get("/payments", authMiddleware, async (_req: AuthRequest, res: Response) => {
+router.get("/payments", authMiddleware, requireRole("ADMIN"), async (_req: AuthRequest, res: Response) => {
   const result = await adminService.getAllPayments();
   res.status(result.status).json(result);
 });
@@ -52,12 +89,13 @@ router.get("/payments", authMiddleware, async (_req: AuthRequest, res: Response)
  * /admin/reports/sales:
  *   get:
  *     tags: [Admin]
- *     summary: Sales report
+ *     summary: Sales report (ADMIN only)
  *     security: [{ BearerAuth: [] }]
  *     responses:
  *       200: { description: Sales report }
+ *       403: { description: Admin access required }
  */
-router.get("/reports/sales", authMiddleware, async (_req: AuthRequest, res: Response) => {
+router.get("/reports/sales", authMiddleware, requireRole("ADMIN"), async (_req: AuthRequest, res: Response) => {
   const result = await adminService.getSalesReport();
   res.status(result.status).json(result);
 });

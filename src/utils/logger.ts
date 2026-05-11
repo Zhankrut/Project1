@@ -1,44 +1,65 @@
 import winston from "winston";
-import LokiTransport from "winston-loki";
 
-const { combine, timestamp, printf, colorize, json } = winston.format;
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ * LOGGER UTILITY
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
 
-const LOKI_HOST = process.env.LOKI_HOST || "http://127.0.0.1:3100";
+const { combine, timestamp, json, errors, printf, colorize } = winston.format;
 
-const consoleFormat = printf(({ level, message, timestamp: ts, ...meta }) => {
+/**
+ * Custom format for local development to make logs readable in the console.
+ */
+const localFormat = printf(({ level, message, timestamp: ts, stack, ...meta }) => {
   const metaStr = Object.keys(meta).length ? ` ${JSON.stringify(meta)}` : "";
-  return `${ts} [${level}] ${message}${metaStr}`;
+  // Display the stack trace if it exists (for errors), otherwise the message
+  const logOutput = stack || message;
+  return `${ts} [${level}]: ${logOutput}${metaStr}`;
 });
 
+/**
+ * Winston Logger Configuration
+ */
 const logger = winston.createLogger({
+  // Level is controlled by env variable (e.g., debug, info, warn, error)
   level: process.env.LOG_LEVEL || "info",
-  defaultMeta: { service: "ecommerce-api" },
-  format: combine(timestamp({ format: "YYYY-MM-DD HH:mm:ss.SSS" }), json()),
+
+  // Attaches service name to every log entry for easier filtering in CloudWatch
+  defaultMeta: {
+    service: "ecommerce-api",
+    env: process.env.NODE_ENV || "dev"
+  },
+
+  format: combine(
+    // Critical: Ensures Error objects are serialized with their stack trace
+    errors({ stack: true }),
+    timestamp({ format: "YYYY-MM-DD HH:mm:ss.SSS" }),
+    // Structured JSON is best for production (CloudWatch Insights queryable)
+    json()
+  ),
+
   transports: [
     new winston.transports.Console({
-      format: combine(
-        colorize(),
-        timestamp({ format: "HH:mm:ss.SSS" }),
-        consoleFormat
-      ),
-    }),
-
-    new LokiTransport({
-      host: LOKI_HOST,
-      labels: {
-        app: "ecommerce-api",
-      },
-      json: true,
-      format: json(),
-      replaceTimestamp: true,
-      batching: true,
-      interval: 5,
-
-      onConnectionError: (err: Error) => {
-        console.error("❌ Loki error:", err);
-      },
+      /**
+       * Switch format based on environment.
+       * Local: Pretty, colorized strings.
+       * Production: Clean, structured JSON.
+       */
+      format: process.env.NODE_ENV === "production"
+        ? combine(timestamp(), json())
+        : combine(
+          colorize(),
+          timestamp({ format: "HH:mm:ss" }),
+          localFormat
+        ),
     }),
   ],
+});
+
+// Avoid crashing the process on logger errors
+logger.on("error", (error) => {
+  console.error("Logger Error:", error);
 });
 
 export default logger;

@@ -1,20 +1,10 @@
-import { SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
+import { Resend } from "resend";
 import logger from "./logger.js";
 
-const SES_REGION = process.env.SES_REGION || process.env.AWS_REGION || "ap-south-1";
-const SES_FROM_EMAIL = process.env.SES_FROM_EMAIL || "noreply@ecommerce.dev";
-const AWS_ENDPOINT = process.env.AWS_ENDPOINT_URL;
+const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
+const RESEND_FROM_EMAIL = process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev";
 
-const sesClient = new SESClient({
-  region: SES_REGION,
-  ...(AWS_ENDPOINT && {
-    endpoint: AWS_ENDPOINT,
-    credentials: {
-      accessKeyId: process.env.AWS_ACCESS_KEY_ID || "test",
-      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || "test",
-    },
-  }),
-});
+const resend = new Resend(RESEND_API_KEY);
 
 /**
  * Generate a cryptographically-ish random 6-digit OTP.
@@ -24,7 +14,7 @@ export function generateOtp(): string {
 }
 
 /**
- * Send an OTP email via AWS SES.
+ * Send an OTP email via Resend.
  */
 export async function sendOtpEmail(
   to: string,
@@ -71,35 +61,32 @@ export async function sendOtpEmail(
   };
 
   try {
-    const command = new SendEmailCommand({
-      Source: SES_FROM_EMAIL,
-      Destination: { ToAddresses: [to] },
-      Message: {
-        Subject: { Data: subjects[type], Charset: "UTF-8" },
-        Body: {
-          Html: { Data: bodies[type], Charset: "UTF-8" },
-        },
-      },
-    });
+    const { data, error } = await resend.emails.send({
+      from: RESEND_FROM_EMAIL,
+      to: ["delivered@resend.dev"],
+      subject: subjects[type],
+      html: bodies[type] || undefined,
+    } as any);
 
-    const response = await sesClient.send(command);
-    if (response.$metadata.httpStatusCode != 200) {
+    if (error) {
+      logger.error("Resend API error", { error });
       return false;
     }
 
-    return true; // ✅ added
+    logger.info("OTP email sent via Resend", { to, type, id: data?.id });
+    return true;
   } catch (err) {
     logger.error("Failed to send OTP email", {
       to,
       type,
       error: (err as Error).message,
     });
-    return false; // ✅ added
+    return false;
   }
 }
 
 /**
- * Send a generic email via AWS SES.
+ * Send a generic email via Resend.
  */
 export async function sendEmail(
   to: string,
@@ -108,23 +95,19 @@ export async function sendEmail(
   isHtml: boolean = true
 ): Promise<boolean> {
   try {
-    const command = new SendEmailCommand({
-      Source: SES_FROM_EMAIL,
-      Destination: { ToAddresses: [to] },
-      Message: {
-        Subject: { Data: subject, Charset: "UTF-8" },
-        Body: isHtml
-          ? { Html: { Data: body, Charset: "UTF-8" } }
-          : { Text: { Data: body, Charset: "UTF-8" } },
-      },
+    const { data, error } = await resend.emails.send({
+      from: RESEND_FROM_EMAIL,
+      to: ["delivered@resend.dev"],
+      subject: subject,
+      ...(isHtml ? { html: body } : { text: body }),
     });
 
-    const response = await sesClient.send(command);
-    if (response.$metadata.httpStatusCode !== 200) {
+    if (error) {
+      logger.error("Resend API error", { error });
       return false;
     }
 
-    logger.info("Email sent", { to, subject });
+    logger.info("Email sent via Resend", { to, subject, id: data?.id });
     return true;
   } catch (err) {
     logger.error("Failed to send email", {

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { authMiddleware } from "../../middleware/auth.js";
+import { requireRole } from "../../middleware/roleGuard.js";
 import upload from "../../middleware/upload.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as userService from "./services.js";
@@ -31,7 +32,7 @@ const router = Router();
  *       400: { description: Validation error }
  *       403: { description: User already exists }
  */
-router.post("/register", async (req, res) => {
+router.post("/register", async (req, res: Response) => {
   const result = await userService.registerUser(req.body);
   res.status(result.status).json(result);
 });
@@ -58,7 +59,7 @@ router.post("/register", async (req, res) => {
  *       400: { description: Invalid or expired OTP }
  *       429: { description: Too many attempts }
  */
-router.post("/verify-otp", async (req, res) => {
+router.post("/verify-otp", async (req, res: Response) => {
   const result = await userService.verifyOtp(req.body);
   res.status(result.status).json(result);
 });
@@ -83,7 +84,7 @@ router.post("/verify-otp", async (req, res) => {
  *       200: { description: OTP resent }
  *       429: { description: Too many resend attempts }
  */
-router.post("/resend-otp", async (req, res) => {
+router.post("/resend-otp", async (req, res: Response) => {
   const result = await userService.resendOtp(req.body.email, req.body.type);
   res.status(result.status).json(result);
 });
@@ -93,7 +94,7 @@ router.post("/resend-otp", async (req, res) => {
  * /user/login:
  *   post:
  *     tags: [User]
- *     summary: Login (only for verified users)
+ *     summary: Login (only for verified users, returns JWT with role)
  *     requestBody:
  *       required: true
  *       content:
@@ -106,12 +107,12 @@ router.post("/resend-otp", async (req, res) => {
  *               email:    { type: string, format: email }
  *               password: { type: string }
  *     responses:
- *       200: { description: Login successful with JWT token }
+ *       200: { description: Login successful with JWT token including role }
  *       401: { description: Invalid credentials }
  *       403: { description: Email not verified }
  *       404: { description: User not found }
  */
-router.post("/login", async (req, res) => {
+router.post("/login", async (req, res: Response) => {
   const result = await userService.loginUser(req.body);
   res.status(result.status).json(result);
 });
@@ -151,7 +152,7 @@ router.post("/logout", authMiddleware, async (req: AuthRequest, res: Response) =
  *       200: { description: OTP sent for password reset }
  *       404: { description: User not found }
  */
-router.post("/forgot-password", async (req, res) => {
+router.post("/forgot-password", async (req, res: Response) => {
   const result = await userService.forgotPassword(req.body.email);
   res.status(result.status).json(result);
 });
@@ -177,7 +178,7 @@ router.post("/forgot-password", async (req, res) => {
  *       200: { description: Password reset }
  *       400: { description: OTP not verified }
  */
-router.post("/reset-password", async (req, res) => {
+router.post("/reset-password", async (req, res: Response) => {
   const result = await userService.resetPassword(req.body);
   res.status(result.status).json(result);
 });
@@ -215,11 +216,11 @@ router.post("/change-password", authMiddleware, async (req: AuthRequest, res: Re
  * /user/profile:
  *   get:
  *     tags: [User]
- *     summary: View user profile (cached in Redis)
+ *     summary: View user profile (cached in Redis, includes role)
  *     security:
  *       - BearerAuth: []
  *     responses:
- *       200: { description: User profile }
+ *       200: { description: User profile with role }
  */
 router.get("/profile", authMiddleware, async (req: AuthRequest, res: Response) => {
   const result = await userService.getProfile(req.user!.userId);
@@ -253,6 +254,34 @@ router.put("/profile", authMiddleware, upload.single("profileImage"), async (req
   const imageBuffer = req.file?.buffer;
   const fileName = req.file?.originalname;
   const result = await userService.updateProfile(req.user!.userId, req.body, imageBuffer, fileName);
+  res.status(result.status).json(result);
+});
+
+/**
+ * @swagger
+ * /user/role:
+ *   put:
+ *     tags: [User]
+ *     summary: Update user role (ADMIN only)
+ *     security:
+ *       - BearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [userId, role]
+ *             properties:
+ *               userId: { type: integer, description: Target user ID }
+ *               role:   { type: string, enum: [USER, SELLER, ADMIN] }
+ *     responses:
+ *       200: { description: Role updated }
+ *       400: { description: Invalid role or self-change }
+ *       403: { description: Admin access required }
+ */
+router.put("/role", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res: Response) => {
+  const result = await userService.updateUserRole(req.user!.userId, req.body.userId, req.body.role);
   res.status(result.status).json(result);
 });
 

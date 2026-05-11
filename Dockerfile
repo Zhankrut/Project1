@@ -42,7 +42,7 @@ COPY --from=build /app/dist ./dist
 
 # Copy Prisma schema + generated client
 COPY --from=build /app/prisma ./prisma
-COPY --from=build /app/src/generated ./src/generated
+COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
 
 # Copy package.json for metadata
 COPY package.json ./

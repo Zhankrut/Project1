@@ -1,0 +1,14 @@
+{
+  "info": {
+    "name": "E-Commerce Serverless API",
+    "description": "E-commerce backend with OTP email auth, Redis caching, Prometheus metrics, and Loki logging.",
+    "version": "1.0.0"
+  },
+  "item": [],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:3000"
+    }
+  ]
+}

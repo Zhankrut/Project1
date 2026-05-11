@@ -1,0 +1,41 @@
+openapi: 3.0.0
+info:
+  title: E-Commerce Serverless API
+  version: 1.0.0
+  description: >-
+    E-commerce backend with OTP email auth, Redis caching, Prometheus metrics,
+    and Loki logging.
+  contact:
+    name: Zhankrut
+    email: zhankrutverma2802@gmail.com
+servers:
+  - url: http://localhost:3000
+    description: Serverless Offline (Development)
+  - url: https://api.ecommerce.dev
+    description: Production
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+tags:
+  - name: User
+    description: Auth, OTP verification & user profile
+  - name: Category
+    description: Product category management
+  - name: Product
+    description: Product CRUD & filters
+  - name: Cart
+    description: Shopping cart operations
+  - name: Order
+    description: Order management
+  - name: Payment
+    description: Payment processing
+  - name: Review
+    description: Product reviews
+  - name: Inventory
+    description: Stock management
+  - name: Admin
+    description: Administrative endpoints
+paths: {}

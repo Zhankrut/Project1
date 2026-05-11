@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { authMiddleware } from "../../middleware/auth.js";
+import { requireRole } from "../../middleware/roleGuard.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as inventoryService from "./services.js";
 
@@ -20,7 +21,7 @@ const router = Router();
  *     responses:
  *       200: { description: Stock info }
  */
-router.get("/:product_id", authMiddleware, async (req: AuthRequest, res: Response) => {
+router.get("/:product_id", authMiddleware, requireRole("SELLER", "ADMIN"), async (req: AuthRequest, res: Response) => {
   const result = await inventoryService.getInventory(parseInt(req.params.product_id as string));
   res.status(result.status).json(result);
 });
@@ -48,7 +49,7 @@ router.get("/:product_id", authMiddleware, async (req: AuthRequest, res: Respons
  *     responses:
  *       200: { description: Updated }
  */
-router.put("/update/:product_id", authMiddleware, async (req: AuthRequest, res: Response) => {
+router.put("/update/:product_id", authMiddleware, requireRole("SELLER", "ADMIN"), async (req: AuthRequest, res: Response) => {
   const result = await inventoryService.updateInventory(parseInt(req.params.product_id as string), req.body.stock_quantity);
   res.status(result.status).json(result);
 });

@@ -1,33 +1,38 @@
-import Redis from "ioredis";
+import { Redis } from "@upstash/redis";
+import AWSXRay from "aws-xray-sdk-core";
 
-const REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
-
-const redis = new Redis(REDIS_URL, {
-  maxRetriesPerRequest: 3,
-  retryStrategy(times: number): number {
-    return Math.min(times * 200, 2000);
-  },
-  lazyConnect: true,
+const redis = new Redis({
+  url: process.env.UPSTASH_REDIS_REST_URL || "http://localhost:8079",
+  token: process.env.UPSTASH_REDIS_REST_TOKEN || "",
 });
-
-redis.on("connect", () => console.log("✅ Redis connected"));
-redis.on("error", (err: Error) => console.error("❌ Redis error:", err.message));
 
 // ────────── Cache Helpers ──────────
 
 export async function cacheGet<T = unknown>(key: string): Promise<T | null> {
+  const segment = AWSXRay.getSegment();
+  const subsegment = segment ? segment.addNewSubsegment('cache:get') : null;
+  if (subsegment) subsegment.addAnnotation('key', key);
+
   try {
-    const data = await redis.get(key);
-    return data ? (JSON.parse(data) as T) : null;
-  } catch {
+    const data = await redis.get<T>(key);
+    if (subsegment) subsegment.close();
+    return data ?? null;
+  } catch (err) {
+    if (subsegment) subsegment.close(err as Error);
     return null;
   }
 }
 
 export async function cacheSet(key: string, value: unknown, ttl = 300): Promise<void> {
+  const segment = AWSXRay.getSegment();
+  const subsegment = segment ? segment.addNewSubsegment('cache:set') : null;
+  if (subsegment) subsegment.addAnnotation('key', key);
+
   try {
-    await redis.set(key, JSON.stringify(value), "EX", ttl);
-  } catch {
+    await redis.set(key, JSON.stringify(value), { ex: ttl });
+    if (subsegment) subsegment.close();
+  } catch (err) {
+    if (subsegment) subsegment.close(err as Error);
     /* best-effort */
   }
 }
@@ -42,8 +47,14 @@ export async function cacheDel(key: string): Promise<void> {
 
 export async function cacheInvalidatePattern(pattern: string): Promise<void> {
   try {
-    const keys = await redis.keys(pattern);
-    if (keys.length > 0) await redis.del(...keys);
+    let cursor = 0;
+    const allKeys: string[] = [];
+    do {
+      const result = await redis.scan(cursor, { match: pattern, count: 100 });
+      allKeys.push(...result[1]);
+      cursor = Number(result[0]);
+    } while (cursor !== 0);
+    if (allKeys.length > 0) await redis.del(...allKeys);
   } catch {
     /* swallow */
   }
@@ -68,12 +79,12 @@ export async function rateLimiter(
 // ────────── Session Store ──────────
 
 export async function sessionSet(token: string, data: Record<string, unknown>, ttlSec = 86400): Promise<void> {
-  await redis.set(`session:${token}`, JSON.stringify(data), "EX", ttlSec);
+  await redis.set(`session:${token}`, JSON.stringify(data), { ex: ttlSec });
 }
 
 export async function sessionGet<T = Record<string, unknown>>(token: string): Promise<T | null> {
-  const raw = await redis.get(`session:${token}`);
-  return raw ? (JSON.parse(raw) as T) : null;
+  const raw = await redis.get<T>(`session:${token}`);
+  return raw ?? null;
 }
 
 export async function sessionDel(token: string): Promise<void> {
@@ -85,13 +96,13 @@ export async function sessionDel(token: string): Promise<void> {
 export async function acquireLock(resource: string, ttlMs = 5000): Promise<string | null> {
   const lockKey = `lock:${resource}`;
   const token = Date.now().toString();
-  const result = await redis.set(lockKey, token, "PX", ttlMs, "NX");
+  const result = await redis.set(lockKey, token, { nx: true, px: ttlMs });
   return result === "OK" ? token : null;
 }
 
 export async function releaseLock(resource: string, token: string): Promise<void> {
   const lockKey = `lock:${resource}`;
-  const current = await redis.get(lockKey);
+  const current = await redis.get<string>(lockKey);
   if (current === token) await redis.del(lockKey);
 }
 
@@ -105,8 +116,8 @@ export async function storeOtpAttempts(email: string): Promise<number> {
 }
 
 export async function getOtpAttempts(email: string): Promise<number> {
-  const raw = await redis.get(`otp:attempts:${email}`);
-  return raw ? parseInt(raw) : 0;
+  const raw = await redis.get<number>(`otp:attempts:${email}`);
+  return raw ?? 0;
 }
 
 export default redis;

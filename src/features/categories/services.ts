@@ -1,8 +1,14 @@
-import prisma from "../../db/prisma.js";
+import { dbOne, dbQuery } from "../../db/pg.js";
 import { cacheGet, cacheSet, cacheDel } from "../../reddis/client.js";
 import { uploadToS3, deleteFromS3, generateS3Key } from "../../utils/s3.js";
 import logger from "../../utils/logger.js";
 import type { ServiceResult } from "../../types/index.js";
+
+type CategoryRow = {
+  categoryId: number;
+  name: string;
+  image: string | null;
+};
 
 export async function createCategory(
   name: string,
@@ -13,7 +19,6 @@ export async function createCategory(
 
   let imageUrl: string | undefined;
 
-  // Handle image upload to S3
   if (imageBuffer && fileName) {
     const s3Key = generateS3Key("categories", fileName);
     const uploadResult = await uploadToS3(s3Key, imageBuffer, "image/jpeg");
@@ -24,15 +29,16 @@ export async function createCategory(
     imageUrl = uploadResult.url;
   }
 
-  const category = await prisma.category.create({
-    data: {
-      name,
-      image: imageUrl || null,
-    },
-  });
+  const category = await dbOne<CategoryRow>(
+    `INSERT INTO categories (name, image)
+     VALUES ($1, $2)
+     RETURNING category_id AS "categoryId", name, image`,
+    [name, imageUrl || null]
+  );
+
   await cacheDel("categories:all");
 
-  logger.info("Category created", { categoryId: category.categoryId, hasImage: !!imageUrl });
+  logger.info("Category created", { categoryId: category?.categoryId, hasImage: !!imageUrl });
   return { success: true, status: 200, message: "Category created", data: category };
 }
 
@@ -40,7 +46,11 @@ export async function getAllCategories(): Promise<ServiceResult> {
   const cached = await cacheGet("categories:all");
   if (cached) return { success: true, status: 200, data: cached };
 
-  const categories = await prisma.category.findMany({ orderBy: { name: "asc" } });
+  const categories = await dbQuery<CategoryRow>(
+    `SELECT category_id AS "categoryId", name, image
+     FROM categories
+     ORDER BY name ASC`
+  );
   await cacheSet("categories:all", categories, 600);
   return { success: true, status: 200, data: categories };
 }
@@ -50,7 +60,12 @@ export async function getCategoryById(id: number): Promise<ServiceResult> {
   const cached = await cacheGet(cacheKey);
   if (cached) return { success: true, status: 200, data: cached };
 
-  const category = await prisma.category.findUnique({ where: { categoryId: id } });
+  const category = await dbOne<CategoryRow>(
+    `SELECT category_id AS "categoryId", name, image
+     FROM categories
+     WHERE category_id = $1`,
+    [id]
+  );
   if (!category) return { success: false, status: 404, error: "Category not found" };
 
   await cacheSet(cacheKey, category, 600);
@@ -65,7 +80,6 @@ export async function updateCategory(
 ): Promise<ServiceResult> {
   let imageUrl: string | undefined;
 
-  // Handle image upload to S3
   if (imageBuffer && fileName) {
     const s3Key = generateS3Key("categories", fileName);
     const uploadResult = await uploadToS3(s3Key, imageBuffer, "image/jpeg");
@@ -75,20 +89,28 @@ export async function updateCategory(
     }
     imageUrl = uploadResult.url;
 
-    // Delete old category image from S3 if exists
-    const currentCategory = await prisma.category.findUnique({ where: { categoryId: id } });
+    const currentCategory = await dbOne<CategoryRow>(
+      `SELECT category_id AS "categoryId", name, image
+       FROM categories
+       WHERE category_id = $1`,
+      [id]
+    );
     if (currentCategory?.image) {
       await deleteFromS3(currentCategory.image.split("/").slice(-3).join("/"));
     }
   }
 
-  const updated = await prisma.category.update({
-    where: { categoryId: id },
-    data: {
-      name,
-      ...(imageUrl && { image: imageUrl }),
-    },
-  });
+  const updated = await dbOne<CategoryRow>(
+    `UPDATE categories
+     SET name = $2,
+         image = COALESCE($3, image)
+     WHERE category_id = $1
+     RETURNING category_id AS "categoryId", name, image`,
+    [id, name, imageUrl ?? null]
+  );
+
+  if (!updated) return { success: false, status: 404, error: "Category not found" };
+
   await cacheDel(`categories:${id}`);
   await cacheDel("categories:all");
   logger.info("Category updated", { categoryId: id, hasNewImage: !!imageUrl });
@@ -96,14 +118,20 @@ export async function updateCategory(
 }
 
 export async function deleteCategory(id: number): Promise<ServiceResult> {
-  // Get category details to delete image from S3
-  const category = await prisma.category.findUnique({ where: { categoryId: id } });
+  const category = await dbOne<CategoryRow>(
+    `SELECT category_id AS "categoryId", name, image
+     FROM categories
+     WHERE category_id = $1`,
+    [id]
+  );
 
-  if (category?.image) {
+  if (!category) return { success: false, status: 404, error: "Category not found" };
+
+  if (category.image) {
     await deleteFromS3(category.image.split("/").slice(-3).join("/"));
   }
 
-  await prisma.category.delete({ where: { categoryId: id } });
+  await dbQuery(`DELETE FROM categories WHERE category_id = $1`, [id]);
   await cacheDel(`categories:${id}`);
   await cacheDel("categories:all");
   logger.info("Category deleted", { categoryId: id });

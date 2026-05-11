@@ -17,16 +17,15 @@
 
 ### **serverless.yml Issues (FIXED ✅)**
 
-| Issue                               | Problem                                          | Fix                                                         |
-| ----------------------------------- | ------------------------------------------------ | ----------------------------------------------------------- |
-| CloudFormation S3 bucket fails      | CloudFormation doesn't work well with LocalStack | ✅ Removed CloudFormation resource, use setupLambda instead |
-| No SES verification                 | Email identity not verified on deployment        | ✅ Created setupLambda to verify SES email                  |
-| Missing DATABASE_URL in Lambda env  | Prisma wouldn't initialize                       | ✅ Added default DATABASE_URL                               |
-| No S3 bucket creation permission    | IAM role lacked s3:CreateBucket                  | ✅ Added `s3:CreateBucket` and other S3 permissions         |
-| Missing SES verification permission | Couldn't verify email identity                   | ✅ Added `ses:VerifyEmailIdentity` permission               |
-| No SSM permissions                  | Couldn't read configuration parameters           | ✅ Added `ssm:GetParameter` and `ssm:GetParameters`         |
-| Incomplete environment variables    | Missing critical app config                      | ✅ Added all environment variables with defaults            |
-| No setup Lambda function            | No initialization on deployment                  | ✅ Created `setupLambda.ts`                                 |
+| Issue                              | Problem                                          | Fix                                                         |
+| ---------------------------------- | ------------------------------------------------ | ----------------------------------------------------------- |
+| CloudFormation S3 bucket fails     | CloudFormation doesn't work well with LocalStack | ✅ Removed CloudFormation resource, use setupLambda instead |
+| No SES verification                | Email identity not verified on deployment        | ✅ Migrated to Resend (No local verification needed)        |
+| Missing DATABASE_URL in Lambda env | Prisma wouldn't initialize                       | ✅ Added default DATABASE_URL                               |
+| No S3 bucket creation permission   | IAM role lacked s3:CreateBucket                  | ✅ Added `s3:CreateBucket` and other S3 permissions         |
+| No SSM permissions                 | Couldn't read configuration parameters           | ✅ Added `ssm:GetParameter` and `ssm:GetParameters`         |
+| Incomplete environment variables   | Missing critical app config                      | ✅ Added all environment variables with defaults            |
+| No setup Lambda function           | No initialization on deployment                  | ✅ Created `setupLambda.ts`                                 |
 
 ---
 
@@ -59,13 +58,7 @@ Expected output:
 ### **Step 2: Verify LocalStack Setup**
 
 ```bash
-# Check if SES email was verified
-docker compose exec localstack awslocal ses list-verified-email-addresses --region ap-south-1
-
-# Expected output:
-# {
-#   "VerifiedEmailAddresses": ["noreply@ecommerce.dev"]
-# }
+# Note: SES verification is no longer needed as we use Resend.
 
 # Check if S3 bucket was created
 docker compose exec localstack awslocal s3 ls
@@ -95,7 +88,7 @@ npm run sls:offline
 This will:
 
 - Start Serverless Framework in offline mode on `http://localhost:3000`
-- Invoke setupLambda to verify SES and S3
+- Invoke setupLambda to verify S3 and DB
 - Mount all Lambda functions
 
 ### **Step 6: Test Setup**
@@ -110,7 +103,6 @@ curl http://localhost:3000/setup-lambda
 #   "body": {
 #     "message": "Setup completed successfully",
 #     "results": {
-#       "ses": { "success": true, "email": "noreply@ecommerce.dev" },
 #       "s3": { "success": true, "bucket": "ecommerce-uploads" },
 #       "database": { "success": true }
 #     }
@@ -141,14 +133,14 @@ curl http://localhost:3000/setup-lambda
 ┌─────────────────────────────────────────────────────────────┐
 │                   DOCKER CONTAINERS                         │
 ├─────────────────────────────────────────────────────────────┤
-│                                                               │
-│  📦 postgres:5432 ────────────► DATABASE                    │
-│  🔴 redis:6379 ───────────────► SESSION STORE             │
-│  ☁️  localstack:4566 ──────────► S3, SES, LAMBDA          │
-│  📝 loki:3100 ─────────────────► LOG AGGREGATION          │
-│  📊 prometheus:9090 ───────────► METRICS                   │
-│  📈 grafana:3001 ──────────────► DASHBOARDS               │
-│                                                               │
+│                                                             │
+│  📦 postgres:5432 ────────────► DATABASE                    |
+│  🔴 redis:6379 ───────────────► SESSION STORE               │
+│  ☁️  localstack:4566 ──────────► S3, SES, LAMBDA            │
+│  📝 loki:3100 ─────────────────► LOG AGGREGATION            │
+│  📊 prometheus:9090 ───────────► METRICS                    │
+│  📈 grafana:3001 ──────────────► DASHBOARDS                 │
+│                                                             │
 └─────────────────────────────────────────────────────────────┘
                          ↓
           ┌──────────────────────────────┐
@@ -239,7 +231,8 @@ AWS_ACCESS_KEY_ID=test
 AWS_SECRET_ACCESS_KEY=test
 AWS_REGION=ap-south-1
 AWS_S3_BUCKET=ecommerce-uploads
-SES_FROM_EMAIL=noreply@ecommerce.dev
+RESEND_API_KEY=re_your_api_key
+RESEND_FROM_EMAIL=onboarding@resend.dev
 AWS_ENDPOINT_URL=http://localhost:4566
 LOKI_HOST=http://localhost:3100
 NODE_ENV=dev

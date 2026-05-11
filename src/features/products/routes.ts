@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { authMiddleware } from "../../middleware/auth.js";
+import { requireRole } from "../../middleware/roleGuard.js";
 import upload from "../../middleware/upload.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as productService from "./services.js";
@@ -30,7 +31,7 @@ const router = Router();
  *     responses:
  *       200: { description: Created }
  */
-router.post("/", authMiddleware, upload.single("image"), async (req: AuthRequest, res: Response) => {
+router.post("/", authMiddleware, requireRole("SELLER", "ADMIN"), upload.single("image"), async (req: AuthRequest, res: Response) => {
   const imageBuffer = req.file?.buffer;
   const fileName = req.file?.originalname;
   const result = await productService.createProduct(req.body, imageBuffer, fileName);
@@ -45,7 +46,7 @@ router.post("/", authMiddleware, upload.single("image"), async (req: AuthRequest
  *     responses:
  *       200: { description: Product list }
  */
-router.get("/", async (_req, res) => {
+router.get("/", async (_req, res: Response) => {
   const result = await productService.getAllProducts();
   res.status(result.status).json(result);
 });
@@ -63,7 +64,7 @@ router.get("/", async (_req, res) => {
  *     responses:
  *       200: { description: Search results }
  */
-router.get("/search", async (req, res) => {
+router.get("/search", async (req, res: Response) => {
   const result = await productService.searchProducts(String(req.query.query || ""));
   res.status(result.status).json(result);
 });
@@ -83,7 +84,7 @@ router.get("/search", async (req, res) => {
  *     responses:
  *       200: { description: Filtered products }
  */
-router.get("/price-range", async (req, res) => {
+router.get("/price-range", async (req, res: Response) => {
   const min = parseFloat(String(req.query.min)) || 0;
   const max = parseFloat(String(req.query.max)) || Number.MAX_SAFE_INTEGER;
   const result = await productService.getProductsByPriceRange(min, max);
@@ -103,7 +104,7 @@ router.get("/price-range", async (req, res) => {
  *     responses:
  *       200: { description: Products }
  */
-router.get("/category/:category_id", async (req, res) => {
+router.get("/category/:category_id", async (req, res: Response) => {
   const result = await productService.getProductsByCategory(parseInt(req.params.category_id as string));
   res.status(result.status).json(result);
 });
@@ -122,7 +123,7 @@ router.get("/category/:category_id", async (req, res) => {
  *       200: { description: Product }
  *       404: { description: Not found }
  */
-router.get("/:product_id", async (req, res) => {
+router.get("/:product_id", async (req, res: Response) => {
   const result = await productService.getProductById(parseInt(req.params.product_id as string));
   res.status(result.status).json(result);
 });
@@ -154,7 +155,7 @@ router.get("/:product_id", async (req, res) => {
  *     responses:
  *       200: { description: Updated }
  */
-router.put("/:product_id", authMiddleware, upload.single("image"), async (req: AuthRequest, res: Response) => {
+router.put("/:product_id", authMiddleware, requireRole("SELLER", "ADMIN"), upload.single("image"), async (req: AuthRequest, res: Response) => {
   const imageBuffer = req.file?.buffer;
   const fileName = req.file?.originalname;
   const result = await productService.updateProduct(parseInt(req.params.product_id as string), req.body, imageBuffer, fileName);
@@ -175,7 +176,7 @@ router.put("/:product_id", authMiddleware, upload.single("image"), async (req: A
  *     responses:
  *       200: { description: Deleted }
  */
-router.delete("/:product_id", authMiddleware, async (req: AuthRequest, res: Response) => {
+router.delete("/:product_id", authMiddleware, requireRole("SELLER", "ADMIN"), async (req: AuthRequest, res: Response) => {
   const result = await productService.deleteProduct(parseInt(req.params.product_id as string));
   res.status(result.status).json(result);
 });

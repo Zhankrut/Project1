@@ -1,5 +1,4 @@
 import type { Request } from "express";
-import type { Multer } from "multer";
 
 // ─────────────── Auth ───────────────
 
@@ -7,12 +6,13 @@ export interface JwtPayload {
   userId: number;
   username: string;
   email: string;
+  role: "USER" | "SELLER" | "ADMIN";
 }
 
 export interface AuthRequest extends Request {
   user?: JwtPayload;
   token?: string;
-  file?: Multer.File;
+  file?: Express.Multer.File;
 }
 
 // ─────────────── Service Result ───────────────

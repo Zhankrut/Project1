@@ -4,9 +4,7 @@
  * ═══════════════════════════════════════════════════════════════════════════
  */
 
-import 'dotenv/config';
-import express, { Application, Request, Response } from 'express';
-import type { APIGatewayProxyEvent, APIGatewayProxyResult, Context } from 'aws-lambda';
+import express, { Application, Request, Response, NextFunction } from 'express';
 import serverless from 'serverless-http';
 import logger from '../utils/logger.js';
 
@@ -21,15 +19,15 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Health check
-app.get('/health', (req: Request, res: Response) => {
+app.get('/cart/health', (req: Request, res: Response) => {
     res.json({ status: 'ok', service: 'cart-lambda' });
 });
 
 // Mount routes
-app.use('/', cartRoutes);
+app.use('/cart', cartRoutes);
 
 // Error handler
-app.use((err: Error, req: Request, res: Response) => {
+app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
     logger.error('Cart Lambda error', { error: err.message, stack: err.stack });
     res.status(500).json({
         error: err.message,
@@ -38,6 +36,13 @@ app.use((err: Error, req: Request, res: Response) => {
 });
 
 // Convert to Lambda handler
-export const handler = serverless(app);
+export const handler = serverless(app, {
+    binary: [
+        'multipart/form-data',
+        'image/jpeg',
+        'image/png',
+        'image/jpg'
+    ]
+});
 
 export default handler;

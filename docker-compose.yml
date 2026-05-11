@@ -21,21 +21,6 @@ services:
       timeout: 5s
       retries: 5
 
-  redis:
-    image: redis:7-alpine
-    container_name: ecommerce-redis
-    restart: unless-stopped
-    ports:
-      - "6379:6379"
-    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru --save 900 1 --save 300 10
-    volumes:
-      - redisdata:/data  # Persistent Redis data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-
   localstack:
     image: localstack/localstack:3.0
     container_name: ecommerce-localstack
@@ -64,24 +49,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  # ────────────── Loki (log aggregation) ───────────────
-  loki:
-    image: grafana/loki:2.9.0
-    container_name: ecommerce-loki
-    restart: unless-stopped
-    ports:
-      - "3100:3100"
-    command: -config.file=/etc/loki/local-config.yaml
-    volumes:
-      - ./loki-config.yaml:/etc/loki/local-config.yaml
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3100/loki/api/v1/status"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
 
   # ─────────────── Prometheus (metrics) ───────────────
   prometheus:
@@ -105,9 +72,7 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: admin
     depends_on:
       - prometheus
-      - loki
 
 volumes:
   pgdata:
   localstackdata:
-  redisdata: 

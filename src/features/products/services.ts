@@ -1,9 +1,41 @@
-import prisma from "../../db/prisma.js";
+import { dbOne, dbQuery, toNumber } from "../../db/pg.js";
 import { cacheGet, cacheSet, cacheInvalidatePattern } from "../../reddis/client.js";
-import { cacheHitTotal, cacheMissTotal, dbQueryDuration } from "../../utils/metrics.js";
 import { uploadToS3, deleteFromS3, generateS3Key } from "../../utils/s3.js";
 import logger from "../../utils/logger.js";
 import type { ServiceResult, CreateProductInput, UpdateProductInput } from "../../types/index.js";
+
+type ProductRow = {
+  productId: number;
+  name: string;
+  description: string | null;
+  price: number;
+  stockQuantity: number;
+  image: string | null;
+  categoryId: number | null;
+  createdAt: Date;
+  categoryName: string | null;
+  categoryImage: string | null;
+};
+
+type ProductOnlyRow = {
+  productId: number;
+  name: string;
+  description: string | null;
+  price: number;
+  stockQuantity: number;
+  image: string | null;
+  categoryId: number | null;
+  createdAt: Date;
+};
+
+type ReviewRow = {
+  reviewId: number;
+  userId: number;
+  productId: number;
+  rating: number;
+  comment: string | null;
+  createdAt: Date;
+};
 
 export async function createProduct(
   input: CreateProductInput,
@@ -17,7 +49,6 @@ export async function createProduct(
 
   let imageUrl: string | undefined;
 
-  // Handle image upload to S3
   if (imageBuffer && fileName) {
     const s3Key = generateS3Key("products", fileName);
     const uploadResult = await uploadToS3(s3Key, imageBuffer, "image/jpeg");
@@ -28,33 +59,31 @@ export async function createProduct(
     imageUrl = uploadResult.url;
   }
 
-  const end = dbQueryDuration.startTimer({ operation: "create", model: "Product" });
-  const product = await prisma.product.create({
-    data: {
-      name,
-      description: description || null,
-      price,
-      stockQuantity: stock_quantity,
-      categoryId: categoryId || null,
-      image: imageUrl || null,
-    },
-  });
-  end();
+  const product = await dbOne<ProductOnlyRow>(
+    `INSERT INTO products (name, description, price, stock_quantity, category_id, image)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING product_id AS "productId",
+               name,
+               description,
+               price::float8 AS "price",
+               stock_quantity AS "stockQuantity",
+               image,
+               category_id AS "categoryId",
+               created_at AS "createdAt"`,
+    [name, description || null, price, stock_quantity, categoryId || null, imageUrl || null]
+  );
 
   await cacheInvalidatePattern("products:*");
-  logger.info("Product created", { productId: product.productId, hasImage: !!imageUrl });
+  logger.info("Product created", { productId: product?.productId, hasImage: !!imageUrl });
   return { success: true, status: 200, message: "Product created", data: product };
 }
 
 export async function getAllProducts(): Promise<ServiceResult> {
   const cacheKey = "products:all";
   const cached = await cacheGet(cacheKey);
-  if (cached) { cacheHitTotal.inc({ key_prefix: "products" }); return { success: true, status: 200, data: cached }; }
-  cacheMissTotal.inc({ key_prefix: "products" });
+  if (cached) return { success: true, status: 200, data: cached };
 
-  const end = dbQueryDuration.startTimer({ operation: "findMany", model: "Product" });
-  const products = await prisma.product.findMany({ include: { category: true }, orderBy: { createdAt: "desc" } });
-  end();
+  const products = await getProductsBaseQuery(`ORDER BY p.created_at DESC`);
 
   await cacheSet(cacheKey, products, 300);
   return { success: true, status: 200, data: products };
@@ -63,26 +92,42 @@ export async function getAllProducts(): Promise<ServiceResult> {
 export async function getProductById(id: number): Promise<ServiceResult> {
   const cacheKey = `products:${id}`;
   const cached = await cacheGet(cacheKey);
-  if (cached) { cacheHitTotal.inc({ key_prefix: "products:single" }); return { success: true, status: 200, data: cached }; }
-  cacheMissTotal.inc({ key_prefix: "products:single" });
+  if (cached) return { success: true, status: 200, data: cached };
 
-  const product = await prisma.product.findUnique({ where: { productId: id }, include: { category: true, reviews: true } });
+  const product = await dbOne<ProductRow>(
+    `${BASE_PRODUCT_SELECT}
+     WHERE p.product_id = $1`,
+    [id]
+  );
   if (!product) return { success: false, status: 404, error: "Product not found" };
 
-  await cacheSet(cacheKey, product, 300);
-  return { success: true, status: 200, data: product };
+  const reviews = await dbQuery<ReviewRow>(
+    `SELECT review_id AS "reviewId",
+            user_id AS "userId",
+            product_id AS "productId",
+            rating,
+            comment,
+            created_at AS "createdAt"
+     FROM reviews
+     WHERE product_id = $1
+     ORDER BY created_at DESC`,
+    [id]
+  );
+
+  const result = normalizeProduct(product, reviews);
+  await cacheSet(cacheKey, result, 300);
+  return { success: true, status: 200, data: result };
 }
 
 export async function searchProducts(query: string): Promise<ServiceResult> {
   const cacheKey = `products:search:${query.toLowerCase()}`;
   const cached = await cacheGet(cacheKey);
-  if (cached) { cacheHitTotal.inc({ key_prefix: "products:search" }); return { success: true, status: 200, data: cached }; }
-  cacheMissTotal.inc({ key_prefix: "products:search" });
+  if (cached) return { success: true, status: 200, data: cached };
 
-  const products = await prisma.product.findMany({
-    where: { OR: [{ name: { contains: query, mode: "insensitive" } }, { description: { contains: query, mode: "insensitive" } }] },
-    include: { category: true },
-  });
+  const products = await getProductsBaseQuery(
+    `WHERE p.name ILIKE $1 OR p.description ILIKE $1`,
+    [`%${query}%`]
+  );
 
   await cacheSet(cacheKey, products, 120);
   return { success: true, status: 200, data: products };
@@ -91,14 +136,13 @@ export async function searchProducts(query: string): Promise<ServiceResult> {
 export async function getProductsByPriceRange(min: number, max: number): Promise<ServiceResult> {
   const cacheKey = `products:range:${min}-${max}`;
   const cached = await cacheGet(cacheKey);
-  if (cached) { cacheHitTotal.inc({ key_prefix: "products:range" }); return { success: true, status: 200, data: cached }; }
-  cacheMissTotal.inc({ key_prefix: "products:range" });
+  if (cached) return { success: true, status: 200, data: cached };
 
-  const products = await prisma.product.findMany({
-    where: { price: { gte: min, lte: max } },
-    include: { category: true },
-    orderBy: { price: "asc" },
-  });
+  const products = await getProductsBaseQuery(
+    `WHERE p.price BETWEEN $1 AND $2
+     ORDER BY p.price ASC`,
+    [min, max]
+  );
 
   await cacheSet(cacheKey, products, 120);
   return { success: true, status: 200, data: products };
@@ -107,10 +151,9 @@ export async function getProductsByPriceRange(min: number, max: number): Promise
 export async function getProductsByCategory(categoryId: number): Promise<ServiceResult> {
   const cacheKey = `products:category:${categoryId}`;
   const cached = await cacheGet(cacheKey);
-  if (cached) { cacheHitTotal.inc({ key_prefix: "products:category" }); return { success: true, status: 200, data: cached }; }
-  cacheMissTotal.inc({ key_prefix: "products:category" });
+  if (cached) return { success: true, status: 200, data: cached };
 
-  const products = await prisma.product.findMany({ where: { categoryId }, include: { category: true } });
+  const products = await getProductsBaseQuery(`WHERE p.category_id = $1`, [categoryId]);
   await cacheSet(cacheKey, products, 300);
   return { success: true, status: 200, data: products };
 }
@@ -125,7 +168,6 @@ export async function updateProduct(
 
   let imageUrl: string | undefined;
 
-  // Handle image upload to S3
   if (imageBuffer && fileName) {
     const s3Key = generateS3Key("products", fileName);
     const uploadResult = await uploadToS3(s3Key, imageBuffer, "image/jpeg");
@@ -135,39 +177,142 @@ export async function updateProduct(
     }
     imageUrl = uploadResult.url;
 
-    // Delete old product image from S3 if exists
-    const currentProduct = await prisma.product.findUnique({ where: { productId: id } });
+    const currentProduct = await dbOne<ProductOnlyRow>(
+      `SELECT product_id AS "productId",
+              name,
+              description,
+              price::float8 AS "price",
+              stock_quantity AS "stockQuantity",
+              image,
+              category_id AS "categoryId",
+              created_at AS "createdAt"
+       FROM products
+       WHERE product_id = $1`,
+      [id]
+    );
     if (currentProduct?.image) {
       await deleteFromS3(currentProduct.image.split("/").slice(-3).join("/"));
     }
   }
 
-  const updated = await prisma.product.update({
-    where: { productId: id },
-    data: {
-      ...(name && { name }),
-      ...(description !== undefined && { description }),
-      ...(price != null && { price }),
-      ...(stock_quantity != null && { stockQuantity: stock_quantity }),
-      ...(categoryId != null && { categoryId }),
-      ...(imageUrl && { image: imageUrl }),
-    },
-  });
+  const updates: string[] = [];
+  const values: unknown[] = [id];
+  let index = 2;
+
+  if (name !== undefined) {
+    updates.push(`name = $${index++}`);
+    values.push(name);
+  }
+  if (description !== undefined) {
+    updates.push(`description = $${index++}`);
+    values.push(description);
+  }
+  if (price != null) {
+    updates.push(`price = $${index++}`);
+    values.push(price);
+  }
+  if (stock_quantity != null) {
+    updates.push(`stock_quantity = $${index++}`);
+    values.push(stock_quantity);
+  }
+  if (categoryId != null) {
+    updates.push(`category_id = $${index++}`);
+    values.push(categoryId);
+  }
+  if (imageUrl) {
+    updates.push(`image = $${index++}`);
+    values.push(imageUrl);
+  }
+
+  if (updates.length === 0) {
+    return { success: false, status: 400, error: "No fields provided for update" };
+  }
+
+  const updated = await dbOne<ProductOnlyRow>(
+    `UPDATE products
+     SET ${updates.join(", ")}
+     WHERE product_id = $1
+     RETURNING product_id AS "productId",
+               name,
+               description,
+               price::float8 AS "price",
+               stock_quantity AS "stockQuantity",
+               image,
+               category_id AS "categoryId",
+               created_at AS "createdAt"`,
+    values
+  );
+  if (!updated) return { success: false, status: 404, error: "Product not found" };
+
   await cacheInvalidatePattern("products:*");
   logger.info("Product updated", { productId: id, hasNewImage: !!imageUrl });
   return { success: true, status: 200, message: "Product updated", data: updated };
 }
 
 export async function deleteProduct(id: number): Promise<ServiceResult> {
-  // Get product details to delete image from S3
-  const product = await prisma.product.findUnique({ where: { productId: id } });
+  const product = await dbOne<ProductOnlyRow>(
+    `SELECT product_id AS "productId",
+            name,
+            description,
+            price::float8 AS "price",
+            stock_quantity AS "stockQuantity",
+            image,
+            category_id AS "categoryId",
+            created_at AS "createdAt"
+     FROM products
+     WHERE product_id = $1`,
+    [id]
+  );
 
-  if (product?.image) {
+  if (!product) return { success: false, status: 404, error: "Product not found" };
+
+  if (product.image) {
     await deleteFromS3(product.image.split("/").slice(-3).join("/"));
   }
 
-  await prisma.product.delete({ where: { productId: id } });
+  await dbQuery(`DELETE FROM products WHERE product_id = $1`, [id]);
   await cacheInvalidatePattern("products:*");
   logger.info("Product deleted", { productId: id });
   return { success: true, status: 200, message: "Product deleted" };
+}
+
+const BASE_PRODUCT_SELECT = `
+  SELECT p.product_id AS "productId",
+         p.name,
+         p.description,
+         p.price::float8 AS "price",
+         p.stock_quantity AS "stockQuantity",
+         p.image,
+         p.category_id AS "categoryId",
+         p.created_at AS "createdAt",
+         c.name AS "categoryName",
+         c.image AS "categoryImage"
+  FROM products p
+  LEFT JOIN categories c ON c.category_id = p.category_id
+`;
+
+async function getProductsBaseQuery(suffix = "", params: unknown[] = []) {
+  const rows = await dbQuery<ProductRow>(`${BASE_PRODUCT_SELECT} ${suffix}`, params);
+  return rows.map((row) => normalizeProduct(row));
+}
+
+function normalizeProduct(product: ProductRow, reviews: ReviewRow[] = []) {
+  return {
+    productId: product.productId,
+    name: product.name,
+    description: product.description,
+    price: toNumber(product.price),
+    stockQuantity: product.stockQuantity,
+    image: product.image,
+    categoryId: product.categoryId,
+    createdAt: product.createdAt,
+    category: product.categoryId
+      ? {
+          categoryId: product.categoryId,
+          name: product.categoryName,
+          image: product.categoryImage,
+        }
+      : null,
+    ...(reviews.length > 0 ? { reviews } : {}),
+  };
 }

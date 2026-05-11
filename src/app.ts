@@ -1,15 +1,12 @@
-import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import swaggerJsdoc from "swagger-jsdoc";
 import swaggerUi from "swagger-ui-express";
 
 // Middleware
-import { metricsMiddleware } from "./middleware/metricsMiddleware.js";
 import { rateLimit } from "./middleware/rateLimit.js";
 
 // Utils
-import { register } from "./utils/metrics.js";
 import { swaggerOptions } from "./utils/swagger.js";
 import logger from "./utils/logger.js";
 
@@ -30,7 +27,6 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(metricsMiddleware);
 app.use(rateLimit(60, 60));
 
 // ─── Swagger UI ───
@@ -48,15 +44,6 @@ app.get("/api-docs.json", (_req, res) => {
   res.send(swaggerSpec);
 });
 
-// ─── Prometheus Metrics ───
-app.get("/metrics", async (_req, res) => {
-  try {
-    res.set("Content-Type", register.contentType);
-    res.end(await register.metrics());
-  } catch (err) {
-    res.status(500).end((err as Error).message);
-  }
-});
 
 // ─── Health Check ───
 app.get("/health", (_req, res) => {

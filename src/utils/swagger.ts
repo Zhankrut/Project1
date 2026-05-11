@@ -4,12 +4,12 @@ const swaggerDefinition = {
     title: "E-Commerce Serverless API",
     version: "1.0.0",
     description:
-      "E-commerce backend with OTP email auth, Redis caching, Prometheus metrics, and Loki logging.",
+      "E-commerce backend with OTP email auth, Redis caching, Prometheus metrics, and CloudWatch logging.",
     contact: { name: "Zhankrut", email: "zhankrutverma2802@gmail.com" },
   },
   servers: [
     { url: "http://localhost:4000", description: "Plain Express Dev" },
-    { url: "http://localhost:3000/dev", description: "Serverless Offline" },
+    { url: "https://9h7qeohhsh.execute-api.ap-south-1.amazonaws.com/dev", description: "Serverless Offline" },
   ],
   components: {
     securitySchemes: {

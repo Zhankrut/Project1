@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { authMiddleware } from "../../middleware/auth.js";
+import { requireRole } from "../../middleware/roleGuard.js";
 import upload from "../../middleware/upload.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as categoryService from "./services.js";
@@ -27,7 +28,7 @@ const router = Router();
  *     responses:
  *       200: { description: Category created }
  */
-router.post("/", authMiddleware, upload.single("image"), async (req: AuthRequest, res: Response) => {
+router.post("/", authMiddleware, requireRole("ADMIN"), upload.single("image"), async (req: AuthRequest, res: Response) => {
   const imageBuffer = req.file?.buffer;
   const fileName = req.file?.originalname;
   const result = await categoryService.createCategory(req.body.categoryName, imageBuffer, fileName);
@@ -63,7 +64,7 @@ router.get("/", async (_req, res) => {
  *       200: { description: Category details }
  *       404: { description: Not found }
  */
-router.get("/:category_id", async (req, res) => {
+router.get("/:category_id", async (req, res: Response) => {
   const result = await categoryService.getCategoryById(parseInt(req.params.category_id as string));
   res.status(result.status).json(result);
 });
@@ -92,7 +93,7 @@ router.get("/:category_id", async (req, res) => {
  *     responses:
  *       200: { description: Updated }
  */
-router.put("/:category_id", authMiddleware, upload.single("image"), async (req: AuthRequest, res: Response) => {
+router.put("/:category_id", authMiddleware, requireRole("ADMIN"), upload.single("image"), async (req: AuthRequest, res: Response) => {
   const imageBuffer = req.file?.buffer;
   const fileName = req.file?.originalname;
   const result = await categoryService.updateCategory(parseInt(req.params.category_id as string), req.body.categoryName, imageBuffer, fileName);
@@ -114,7 +115,7 @@ router.put("/:category_id", authMiddleware, upload.single("image"), async (req: 
  *     responses:
  *       200: { description: Deleted }
  */
-router.delete("/:category_id", authMiddleware, async (req: AuthRequest, res: Response) => {
+router.delete("/:category_id", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res: Response) => {
   const result = await categoryService.deleteCategory(parseInt(req.params.category_id as string));
   res.status(result.status).json(result);
 });

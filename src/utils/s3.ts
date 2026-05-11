@@ -1,20 +1,20 @@
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import AWSXRay from "aws-xray-sdk-core";
 import logger from "./logger.js";
 
-const S3_BUCKET = process.env.AWS_S3_BUCKET || "ecommerce-uploads";
-const AWS_ENDPOINT = process.env.AWS_ENDPOINT_URL;
-const AWS_REGION = process.env.AWS_REGION || "ap-south-1";
+const S3_BUCKET = process.env.AWS_S3_BUCKET || `ecommerce-api-${process.env.NODE_ENV || "dev"}-uploads`;
+if (!process.env.AWS_REGION) {
+    logger.warn("AWS_REGION is not set. Defaulting to 'us-east-1'.");
+    console.log("AWS_REGION is not set. Defaulting to 'us-east-1'.");
+}
+const AWS_REGION = process.env.AWS_REGION;
 
-const s3Client = new S3Client({
+const s3ClientRaw = new S3Client({
     region: AWS_REGION,
-    ...(AWS_ENDPOINT && { endpoint: AWS_ENDPOINT }),
-    forcePathStyle: true,
-    credentials: {
-        accessKeyId: process.env.AWS_ACCESS_KEY_ID || "test",
-        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || "test",
-    },
 });
+
+const s3Client = AWSXRay.captureAWSv3Client(s3ClientRaw);
 
 // ────────── Upload File to S3 ──────────
 
@@ -32,7 +32,7 @@ export async function uploadToS3(
         });
 
         await s3Client.send(command);
-        const url = `${AWS_ENDPOINT || `https://${S3_BUCKET}.s3.${AWS_REGION}.amazonaws.com`}/${key}`;
+        const url = `${`https://${S3_BUCKET}.s3.${AWS_REGION}.amazonaws.com`}/${key}`;
 
         logger.info("File uploaded to S3", { key, size: buffer.length });
         return { success: true, url };
