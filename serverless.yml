@@ -55,7 +55,7 @@ provider:
                 - Effect: Allow
                   Action:
                       - lambda:InvokeFunction
-                  Resource: "arn:aws:lambda:${self:provider.region}:*:function:ecommerce-api-*"
+                  Resource: "arn:aws:lambda:${self:provider.region}:*:function:${self:service}-${self:provider.stage}-*"
                 # CloudWatch Logs for all Lambdas
                 - Effect: Allow
                   Action:
@@ -68,7 +68,7 @@ provider:
                   Action:
                       - ssm:GetParameter
                       - ssm:GetParameters
-                  Resource: "arn:aws:ssm:${self:provider.region}:*:parameter/ecommerce/*"
+                  Resource: "arn:aws:ssm:${self:provider.region}:*:parameter/${self:service}/*"
 
 # ✅ Built-in esbuild (Serverless v4 way)
 build:
@@ -313,4 +313,3 @@ functions:
 
 plugins:
     - serverless-offline
-    - serverless-plugin-typescript

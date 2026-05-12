@@ -44,9 +44,9 @@ const logger = winston.createLogger({
       /**
        * Switch format based on environment.
        * Local: Pretty, colorized strings.
-       * Production: Clean, structured JSON.
+       * Production/Lambda: Clean, structured JSON.
        */
-      format: process.env.NODE_ENV === "production"
+      format: (process.env.NODE_ENV === "production" || !!process.env.AWS_LAMBDA_FUNCTION_NAME)
         ? combine(timestamp(), json())
         : combine(
           colorize(),
