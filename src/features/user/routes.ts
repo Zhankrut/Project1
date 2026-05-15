@@ -5,6 +5,7 @@ import { requireRole } from "../../middleware/roleGuard.js";
 import upload from "../../middleware/upload.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as userService from "./services.js";
+import logger from "@/utils/logger.js";
 
 const router = Router();
 
@@ -33,8 +34,13 @@ const router = Router();
  *       403: { description: User already exists }
  */
 router.post("/register", async (req, res: Response) => {
-  const result = await userService.registerUser(req.body);
-  res.status(result.status).json(result);
+  try {
+    const result = await userService.registerUser(req.body);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in registerUser", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -60,8 +66,13 @@ router.post("/register", async (req, res: Response) => {
  *       429: { description: Too many attempts }
  */
 router.post("/verify-otp", async (req, res: Response) => {
-  const result = await userService.verifyOtp(req.body);
-  res.status(result.status).json(result);
+  try {
+    const result = await userService.verifyOtp(req.body);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in verifyOtp", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -85,8 +96,13 @@ router.post("/verify-otp", async (req, res: Response) => {
  *       429: { description: Too many resend attempts }
  */
 router.post("/resend-otp", async (req, res: Response) => {
-  const result = await userService.resendOtp(req.body.email, req.body.type);
-  res.status(result.status).json(result);
+  try {
+    const result = await userService.resendOtp(req.body.email, req.body.type);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in resendOtp", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -113,8 +129,13 @@ router.post("/resend-otp", async (req, res: Response) => {
  *       404: { description: User not found }
  */
 router.post("/login", async (req, res: Response) => {
-  const result = await userService.loginUser(req.body);
-  res.status(result.status).json(result);
+  try {
+    const result = await userService.loginUser(req.body);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in loginUser", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -129,8 +150,13 @@ router.post("/login", async (req, res: Response) => {
  *       200: { description: Logged out }
  */
 router.post("/logout", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await userService.logoutUser(req.token!, req.user!.userId);
-  res.status(result.status).json(result);
+  try {
+    const result = await userService.logoutUser(req.token!, req.user!.userId);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in logoutUser", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -153,8 +179,13 @@ router.post("/logout", authMiddleware, async (req: AuthRequest, res: Response) =
  *       404: { description: User not found }
  */
 router.post("/forgot-password", async (req, res: Response) => {
-  const result = await userService.forgotPassword(req.body.email);
-  res.status(result.status).json(result);
+  try {
+    const result = await userService.forgotPassword(req.body.email);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in forgotPassword", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -179,8 +210,13 @@ router.post("/forgot-password", async (req, res: Response) => {
  *       400: { description: OTP not verified }
  */
 router.post("/reset-password", async (req, res: Response) => {
-  const result = await userService.resetPassword(req.body);
-  res.status(result.status).json(result);
+  try {
+    const result = await userService.resetPassword(req.body);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in resetPassword", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -207,8 +243,13 @@ router.post("/reset-password", async (req, res: Response) => {
  *       403: { description: Current password incorrect }
  */
 router.post("/change-password", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await userService.changePassword(req.body, req.token!);
-  res.status(result.status).json(result);
+  try {
+    const result = await userService.changePassword(req.body, req.token!);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in changePassword", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -223,8 +264,13 @@ router.post("/change-password", authMiddleware, async (req: AuthRequest, res: Re
  *       200: { description: User profile with role }
  */
 router.get("/profile", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await userService.getProfile(req.user!.userId);
-  res.status(result.status).json(result);
+  try {
+    const result = await userService.getProfile(req.user!.userId);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getProfile", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -251,10 +297,15 @@ router.get("/profile", authMiddleware, async (req: AuthRequest, res: Response) =
  *       403: { description: Username taken }
  */
 router.put("/profile", authMiddleware, upload.single("profileImage"), async (req: AuthRequest, res: Response) => {
-  const imageBuffer = req.file?.buffer;
-  const fileName = req.file?.originalname;
-  const result = await userService.updateProfile(req.user!.userId, req.body, imageBuffer, fileName);
-  res.status(result.status).json(result);
+  try {
+    const imageBuffer = req.file?.buffer;
+    const fileName = req.file?.originalname;
+    const result = await userService.updateProfile(req.user!.userId, req.body, imageBuffer, fileName);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in updateProfile", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -281,8 +332,13 @@ router.put("/profile", authMiddleware, upload.single("profileImage"), async (req
  *       403: { description: Admin access required }
  */
 router.put("/role", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res: Response) => {
-  const result = await userService.updateUserRole(req.user!.userId, req.body.userId, req.body.role);
-  res.status(result.status).json(result);
+  try {
+    const result = await userService.updateUserRole(req.user!.userId, req.body.userId, req.body.role);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in updateUserRole", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -308,13 +364,18 @@ router.put("/role", authMiddleware, requireRole("ADMIN"), async (req: AuthReques
  *       403: { description: Invalid credentials }
  */
 router.delete("/account", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await userService.deleteAccount(
-    req.user!.userId,
-    req.body.email,
-    req.body.password,
-    req.token!
-  );
-  res.status(result.status).json(result);
+  try {
+    const result = await userService.deleteAccount(
+      req.user!.userId,
+      req.body.email,
+      req.body.password,
+      req.token!
+    );
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in deleteAccount", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 export default router;

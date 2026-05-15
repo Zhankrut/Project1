@@ -4,6 +4,7 @@ import { authMiddleware } from "../../middleware/auth.js";
 import { requireRole } from "../../middleware/roleGuard.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as adminService from "./services.js";
+import logger from "@/utils/logger.js";
 
 const router = Router();
 
@@ -18,8 +19,13 @@ const router = Router();
  *       403: { description: Admin access required }
  */
 router.get("/users", authMiddleware, requireRole("ADMIN"), async (_req: AuthRequest, res: Response) => {
-  const result = await adminService.getAllUsers();
-  res.status(result.status).json(result);
+  try {
+    const result = await adminService.getAllUsers();
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getAllUsers", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -33,8 +39,13 @@ router.get("/users", authMiddleware, requireRole("ADMIN"), async (_req: AuthRequ
  *       403: { description: Admin access required }
  */
 router.get("/orders", authMiddleware, requireRole("ADMIN"), async (_req: AuthRequest, res: Response) => {
-  const result = await adminService.getAllOrders();
-  res.status(result.status).json(result);
+  try {
+    const result = await adminService.getAllOrders();
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getAllOrders", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -63,11 +74,16 @@ router.get("/orders", authMiddleware, requireRole("ADMIN"), async (_req: AuthReq
  *       403: { description: Admin access required }
  */
 router.put("/orders/:order_id/status", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res: Response) => {
-  const result = await adminService.updateOrderStatus(
-    parseInt(req.params.order_id as string),
-    req.body.status
-  );
-  res.status(result.status).json(result);
+  try {
+    const result = await adminService.updateOrderStatus(
+      parseInt(req.params.order_id as string),
+      req.body.status
+    );
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in updateOrderStatus", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -81,8 +97,13 @@ router.put("/orders/:order_id/status", authMiddleware, requireRole("ADMIN"), asy
  *       403: { description: Admin access required }
  */
 router.get("/payments", authMiddleware, requireRole("ADMIN"), async (_req: AuthRequest, res: Response) => {
-  const result = await adminService.getAllPayments();
-  res.status(result.status).json(result);
+  try {
+    const result = await adminService.getAllPayments();
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getAllPayments", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -96,8 +117,13 @@ router.get("/payments", authMiddleware, requireRole("ADMIN"), async (_req: AuthR
  *       403: { description: Admin access required }
  */
 router.get("/reports/sales", authMiddleware, requireRole("ADMIN"), async (_req: AuthRequest, res: Response) => {
-  const result = await adminService.getSalesReport();
-  res.status(result.status).json(result);
+  try {
+    const result = await adminService.getSalesReport();
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getSalesReport", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 export default router;

@@ -5,6 +5,7 @@ import { requireRole } from "../../middleware/roleGuard.js";
 import upload from "../../middleware/upload.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as categoryService from "./services.js";
+import logger from "@/utils/logger.js";
 
 const router = Router();
 
@@ -29,10 +30,15 @@ const router = Router();
  *       200: { description: Category created }
  */
 router.post("/", authMiddleware, requireRole("ADMIN"), upload.single("image"), async (req: AuthRequest, res: Response) => {
-  const imageBuffer = req.file?.buffer;
-  const fileName = req.file?.originalname;
-  const result = await categoryService.createCategory(req.body.categoryName, imageBuffer, fileName);
-  res.status(result.status).json(result);
+  try {
+    const imageBuffer = req.file?.buffer;
+    const fileName = req.file?.originalname;
+    const result = await categoryService.createCategory(req.body.categoryName, imageBuffer, fileName);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in createCategory", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -45,8 +51,13 @@ router.post("/", authMiddleware, requireRole("ADMIN"), upload.single("image"), a
  *       200: { description: List of categories }
  */
 router.get("/", async (_req, res) => {
-  const result = await categoryService.getAllCategories();
-  res.status(result.status).json(result);
+  try {
+    const result = await categoryService.getAllCategories();
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getAllCategories", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -65,8 +76,13 @@ router.get("/", async (_req, res) => {
  *       404: { description: Not found }
  */
 router.get("/:category_id", async (req, res: Response) => {
-  const result = await categoryService.getCategoryById(parseInt(req.params.category_id as string));
-  res.status(result.status).json(result);
+  try {
+    const result = await categoryService.getCategoryById(parseInt(req.params.category_id as string));
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getCategoryById", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -94,10 +110,15 @@ router.get("/:category_id", async (req, res: Response) => {
  *       200: { description: Updated }
  */
 router.put("/:category_id", authMiddleware, requireRole("ADMIN"), upload.single("image"), async (req: AuthRequest, res: Response) => {
-  const imageBuffer = req.file?.buffer;
-  const fileName = req.file?.originalname;
-  const result = await categoryService.updateCategory(parseInt(req.params.category_id as string), req.body.categoryName, imageBuffer, fileName);
-  res.status(result.status).json(result);
+  try {
+    const imageBuffer = req.file?.buffer;
+    const fileName = req.file?.originalname;
+    const result = await categoryService.updateCategory(parseInt(req.params.category_id as string), req.body.categoryName, imageBuffer, fileName);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in updateCategory", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /**
@@ -116,8 +137,13 @@ router.put("/:category_id", authMiddleware, requireRole("ADMIN"), upload.single(
  *       200: { description: Deleted }
  */
 router.delete("/:category_id", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res: Response) => {
-  const result = await categoryService.deleteCategory(parseInt(req.params.category_id as string));
-  res.status(result.status).json(result);
+  try {
+    const result = await categoryService.deleteCategory(parseInt(req.params.category_id as string));
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in deleteCategory", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 export default router;

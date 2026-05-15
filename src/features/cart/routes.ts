@@ -3,6 +3,7 @@ import type { Response } from "express";
 import { authMiddleware } from "../../middleware/auth.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as cartService from "./services.js";
+import logger from "@/utils/logger.js";
 
 const router = Router();
 
@@ -26,8 +27,13 @@ const router = Router();
  *       200: { description: Added }
  */
 router.post("/add", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await cartService.addToCart(req.user!.userId, req.body);
-  res.status(result.status).json(result);
+  try {
+    const result = await cartService.addToCart(req.user!.userId, req.body);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in addToCart", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -40,8 +46,13 @@ router.post("/add", authMiddleware, async (req: AuthRequest, res: Response) => {
  *       200: { description: Cart items }
  */
 router.get("/", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await cartService.getCart(req.user!.userId);
-  res.status(result.status).json(result);
+  try {
+    const result = await cartService.getCart(req.user!.userId);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getCart", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -86,8 +97,13 @@ router.put("/update/:cart_item_id", authMiddleware, async (req: AuthRequest, res
  *       200: { description: Removed }
  */
 router.delete("/remove/:cart_item_id", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await cartService.removeCartItem(req.user!.userId, parseInt(req.params.cart_item_id as string));
-  res.status(result.status).json(result);
+  try {
+    const result = await cartService.removeCartItem(req.user!.userId, parseInt(req.params.cart_item_id as string));
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in removeCartItem", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -100,8 +116,13 @@ router.delete("/remove/:cart_item_id", authMiddleware, async (req: AuthRequest, 
  *       200: { description: Cleared }
  */
 router.delete("/clear", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await cartService.clearCart(req.user!.userId);
-  res.status(result.status).json(result);
+  try {
+    const result = await cartService.clearCart(req.user!.userId);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in clearCart", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 export default router;

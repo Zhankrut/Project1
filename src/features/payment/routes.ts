@@ -3,7 +3,7 @@ import type { Response } from "express";
 import { authMiddleware } from "../../middleware/auth.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as paymentService from "./services.js";
-
+import logger from "@/utils/logger.js";
 const router = Router();
 
 /** @swagger
@@ -26,8 +26,13 @@ const router = Router();
  *       200: { description: Initiated }
  */
 router.post("/initiate", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await paymentService.initiatePayment(req.user!.userId, req.body);
-  res.status(result.status).json(result);
+  try {
+    const result = await paymentService.initiatePayment(req.user!.userId, req.body);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in initiatePayment", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -49,8 +54,13 @@ router.post("/initiate", authMiddleware, async (req: AuthRequest, res: Response)
  *       200: { description: Confirmed }
  */
 router.post("/confirm", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await paymentService.confirmPayment(req.user!.userId, req.body.payment_id);
-  res.status(result.status).json(result);
+  try {
+    const result = await paymentService.confirmPayment(req.user!.userId, req.body.payment_id);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in confirmPayment", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -68,8 +78,13 @@ router.post("/confirm", authMiddleware, async (req: AuthRequest, res: Response) 
  *       200: { description: Payment details }
  */
 router.get("/:payment_id", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await paymentService.getPaymentById(req.user!.userId, parseInt(req.params.payment_id as string));
-  res.status(result.status).json(result);
+  try {
+    const result = await paymentService.getPaymentById(req.user!.userId, parseInt(req.params.payment_id as string));
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getPaymentById", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -87,8 +102,13 @@ router.get("/:payment_id", authMiddleware, async (req: AuthRequest, res: Respons
  *       200: { description: Payments }
  */
 router.get("/order/:order_id", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await paymentService.getPaymentByOrder(req.user!.userId, parseInt(req.params.order_id as string));
-  res.status(result.status).json(result);
+  try {
+    const result = await paymentService.getPaymentByOrder(req.user!.userId, parseInt(req.params.order_id as string));
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getPaymentByOrder", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 export default router;

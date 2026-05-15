@@ -3,7 +3,7 @@ import type { Response } from "express";
 import { authMiddleware } from "../../middleware/auth.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as orderService from "./services.js";
-
+import logger from "@/utils/logger.js";
 const router = Router();
 
 /** @swagger
@@ -17,8 +17,13 @@ const router = Router();
  *       400: { description: Cart empty or insufficient stock }
  */
 router.post("/create", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await orderService.createOrder(req.user!.userId);
-  res.status(result.status).json(result);
+  try {
+    const result = await orderService.createOrder(req.user!.userId);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in createOrder", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -31,8 +36,13 @@ router.post("/create", authMiddleware, async (req: AuthRequest, res: Response) =
  *       200: { description: Orders }
  */
 router.get("/", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await orderService.getUserOrders(req.user!.userId);
-  res.status(result.status).json(result);
+  try {
+    const result = await orderService.getUserOrders(req.user!.userId);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getUserOrders", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -50,8 +60,13 @@ router.get("/", authMiddleware, async (req: AuthRequest, res: Response) => {
  *       200: { description: Order details }
  */
 router.get("/:order_id", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await orderService.getOrderById(req.user!.userId, parseInt(req.params.order_id as string));
-  res.status(result.status).json(result);
+  try {
+    const result = await orderService.getOrderById(req.user!.userId, parseInt(req.params.order_id as string));
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getOrderById", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -69,8 +84,13 @@ router.get("/:order_id", authMiddleware, async (req: AuthRequest, res: Response)
  *       200: { description: Cancelled }
  */
 router.put("/:order_id/cancel", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await orderService.cancelOrder(req.user!.userId, parseInt(req.params.order_id as string));
-  res.status(result.status).json(result);
+  try {
+    const result = await orderService.cancelOrder(req.user!.userId, parseInt(req.params.order_id as string));
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in cancelOrder", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 export default router;

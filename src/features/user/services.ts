@@ -69,7 +69,7 @@ export async function registerUser(input: RegisterInput): Promise<ServiceResult>
     return { success: false, status: 403, error: "User with this username or email already exists" };
   }
 
-  const passwordHash = await bcrypt.hash(password, 12);
+  const passwordHash = await bcrypt.hash(password, 10);
   const otpCode = generateOtp();
   const expiresAt = new Date(Date.now() + OTP_EXPIRY_MIN * 60 * 1000);
 
@@ -250,13 +250,25 @@ export async function loginUser(input: LoginInput): Promise<ServiceResult> {
   const valid = await bcrypt.compare(password, user.passwordHash);
   if (!valid) return { success: false, status: 401, error: "Invalid credentials" };
 
+  // Downgrade existing round-12 hashes silently over time
+  if (bcrypt.getRounds(user.passwordHash) > 10) {
+    bcrypt.hash(password, 10)
+      .then(newHash => dbQuery(
+        'UPDATE users SET password_hash = $1 WHERE user_id = $2',
+        [newHash, user.userId]
+      ))
+      .catch(err => logger.error("Rehash failed", { err }));
+  }
+
   const token = jwt.sign(
     { userId: user.userId, username: user.username, email: user.email, role: user.role },
     JWT_SECRET,
     { expiresIn: "24h" }
   );
 
-  await sessionSet(token, { userId: user.userId, username: user.username, role: user.role }, 86400);
+  // fire-and-forget session
+  sessionSet(token, { userId: user.userId, username: user.username, role: user.role }, 86400)
+    .catch(err => logger.error("Session set failed", { err }));
 
   logger.info("User logged in", { userId: user.userId, role: user.role });
 

@@ -5,6 +5,7 @@ import { requireRole } from "../../middleware/roleGuard.js";
 import upload from "../../middleware/upload.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as productService from "./services.js";
+import logger from "@/utils/logger.js";
 
 const router = Router();
 
@@ -32,10 +33,15 @@ const router = Router();
  *       200: { description: Created }
  */
 router.post("/", authMiddleware, requireRole("SELLER", "ADMIN"), upload.single("image"), async (req: AuthRequest, res: Response) => {
-  const imageBuffer = req.file?.buffer;
-  const fileName = req.file?.originalname;
-  const result = await productService.createProduct(req.body, imageBuffer, fileName);
-  res.status(result.status).json(result);
+  try {
+    const imageBuffer = req.file?.buffer;
+    const fileName = req.file?.originalname;
+    const result = await productService.createProduct(req.body, imageBuffer, fileName);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in createProduct", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -47,8 +53,13 @@ router.post("/", authMiddleware, requireRole("SELLER", "ADMIN"), upload.single("
  *       200: { description: Product list }
  */
 router.get("/", async (_req, res: Response) => {
-  const result = await productService.getAllProducts();
-  res.status(result.status).json(result);
+  try {
+    const result = await productService.getAllProducts();
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getAllProducts", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -65,8 +76,13 @@ router.get("/", async (_req, res: Response) => {
  *       200: { description: Search results }
  */
 router.get("/search", async (req, res: Response) => {
-  const result = await productService.searchProducts(String(req.query.query || ""));
-  res.status(result.status).json(result);
+  try {
+    const result = await productService.searchProducts(String(req.query.query || ""));
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in searchProducts", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -85,10 +101,15 @@ router.get("/search", async (req, res: Response) => {
  *       200: { description: Filtered products }
  */
 router.get("/price-range", async (req, res: Response) => {
-  const min = parseFloat(String(req.query.min)) || 0;
-  const max = parseFloat(String(req.query.max)) || Number.MAX_SAFE_INTEGER;
-  const result = await productService.getProductsByPriceRange(min, max);
-  res.status(result.status).json(result);
+  try {
+    const min = parseFloat(String(req.query.min)) || 0;
+    const max = parseFloat(String(req.query.max)) || Number.MAX_SAFE_INTEGER;
+    const result = await productService.getProductsByPriceRange(min, max);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getProductsByPriceRange", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -105,8 +126,13 @@ router.get("/price-range", async (req, res: Response) => {
  *       200: { description: Products }
  */
 router.get("/category/:category_id", async (req, res: Response) => {
-  const result = await productService.getProductsByCategory(parseInt(req.params.category_id as string));
-  res.status(result.status).json(result);
+  try {
+    const result = await productService.getProductsByCategory(parseInt(req.params.category_id as string));
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getProductsByCategory", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -124,8 +150,13 @@ router.get("/category/:category_id", async (req, res: Response) => {
  *       404: { description: Not found }
  */
 router.get("/:product_id", async (req, res: Response) => {
-  const result = await productService.getProductById(parseInt(req.params.product_id as string));
-  res.status(result.status).json(result);
+  try {
+    const result = await productService.getProductById(parseInt(req.params.product_id as string));
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getProductById", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -156,10 +187,15 @@ router.get("/:product_id", async (req, res: Response) => {
  *       200: { description: Updated }
  */
 router.put("/:product_id", authMiddleware, requireRole("SELLER", "ADMIN"), upload.single("image"), async (req: AuthRequest, res: Response) => {
-  const imageBuffer = req.file?.buffer;
-  const fileName = req.file?.originalname;
-  const result = await productService.updateProduct(parseInt(req.params.product_id as string), req.body, imageBuffer, fileName);
-  res.status(result.status).json(result);
+  try {
+    const imageBuffer = req.file?.buffer;
+    const fileName = req.file?.originalname;
+    const result = await productService.updateProduct(parseInt(req.params.product_id as string), req.body, imageBuffer, fileName);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in updateProduct", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -177,8 +213,13 @@ router.put("/:product_id", authMiddleware, requireRole("SELLER", "ADMIN"), uploa
  *       200: { description: Deleted }
  */
 router.delete("/:product_id", authMiddleware, requireRole("SELLER", "ADMIN"), async (req: AuthRequest, res: Response) => {
-  const result = await productService.deleteProduct(parseInt(req.params.product_id as string));
-  res.status(result.status).json(result);
+  try {
+    const result = await productService.deleteProduct(parseInt(req.params.product_id as string));
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in deleteProduct", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 export default router;

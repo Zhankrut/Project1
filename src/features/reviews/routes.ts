@@ -3,6 +3,7 @@ import type { Response } from "express";
 import { authMiddleware } from "../../middleware/auth.js";
 import type { AuthRequest } from "../../types/index.js";
 import * as reviewService from "./services.js";
+import logger from "@/utils/logger.js";
 
 const router = Router();
 
@@ -27,8 +28,13 @@ const router = Router();
  *       200: { description: Created }
  */
 router.post("/", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await reviewService.createReview(req.user!.userId, req.body);
-  res.status(result.status).json(result);
+  try {
+    const result = await reviewService.createReview(req.user!.userId, req.body);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in createReview", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -45,8 +51,13 @@ router.post("/", authMiddleware, async (req: AuthRequest, res: Response) => {
  *       200: { description: Reviews with avg rating }
  */
 router.get("/product/:product_id", async (req, res) => {
-  const result = await reviewService.getProductReviews(parseInt(req.params.product_id as string));
-  res.status(result.status).json(result);
+  try {
+    const result = await reviewService.getProductReviews(parseInt(req.params.product_id as string));
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in getProductReviews", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -64,8 +75,13 @@ router.get("/product/:product_id", async (req, res) => {
  *       200: { description: Updated }
  */
 router.put("/:review_id", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await reviewService.updateReview(req.user!.userId, parseInt(req.params.review_id as string), req.body);
-  res.status(result.status).json(result);
+  try {
+    const result = await reviewService.updateReview(req.user!.userId, parseInt(req.params.review_id as string), req.body);
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in updateReview", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 /** @swagger
@@ -83,8 +99,13 @@ router.put("/:review_id", authMiddleware, async (req: AuthRequest, res: Response
  *       200: { description: Deleted }
  */
 router.delete("/:review_id", authMiddleware, async (req: AuthRequest, res: Response) => {
-  const result = await reviewService.deleteReview(req.user!.userId, parseInt(req.params.review_id as string));
-  res.status(result.status).json(result);
+  try {
+    const result = await reviewService.deleteReview(req.user!.userId, parseInt(req.params.review_id as string));
+    res.status(result.status).json(result);
+  } catch (error) {
+    logger.error("Error in deleteReview", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
 export default router;
