@@ -54,6 +54,7 @@ export async function createProduct(
     const uploadResult = await uploadToS3(s3Key, imageBuffer, "image/jpeg");
 
     if (!uploadResult.success) {
+      logger.error("Failed to upload product image", "statusCode :500");
       return { success: false, status: 500, error: "Failed to upload product image" };
     }
     imageUrl = uploadResult.url;
@@ -308,10 +309,10 @@ function normalizeProduct(product: ProductRow, reviews: ReviewRow[] = []) {
     createdAt: product.createdAt,
     category: product.categoryId
       ? {
-          categoryId: product.categoryId,
-          name: product.categoryName,
-          image: product.categoryImage,
-        }
+        categoryId: product.categoryId,
+        name: product.categoryName,
+        image: product.categoryImage,
+      }
       : null,
     ...(reviews.length > 0 ? { reviews } : {}),
   };

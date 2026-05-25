@@ -161,11 +161,11 @@ functions:
         description: Product catalog management
         events:
             - http:
-                  path: /products
+                  path: /product
                   method: ANY
                   cors: true
             - http:
-                  path: /products/{proxy+}
+                  path: /product/{proxy+}
                   method: ANY
                   cors: true
         environment:

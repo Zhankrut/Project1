@@ -10,6 +10,7 @@ import logger from '../utils/logger.js';
 
 // Import feature routes
 import userRoutes from '../features/user/routes.js';
+import { correlationMiddleware } from '../middleware/correlationId.js';
 
 // Create Express app for this Lambda
 const app: Application = express();
@@ -17,6 +18,19 @@ const app: Application = express();
 // Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(correlationMiddleware);
+
+let isColdStart = true;
+
+app.use((req, res, next) => {
+    logger.info("request:init", {
+        correlationId: (req as any).correlationId,
+        coldStart: isColdStart,
+        lambdaName: process.env.AWS_LAMBDA_FUNCTION_NAME,
+    });
+    isColdStart = false;
+    next();
+});
 
 // Health check
 app.get('/user/health', (req: Request, res: Response) => {

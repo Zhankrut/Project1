@@ -266,8 +266,7 @@ export async function loginUser(input: LoginInput): Promise<ServiceResult> {
     { expiresIn: "24h" }
   );
 
-  // fire-and-forget session
-  sessionSet(token, { userId: user.userId, username: user.username, role: user.role }, 86400)
+  await sessionSet(token, { userId: user.userId, username: user.username, role: user.role }, 86400)
     .catch(err => logger.error("Session set failed", { err }));
 
   logger.info("User logged in", { userId: user.userId, role: user.role });

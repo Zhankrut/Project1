@@ -17,6 +17,17 @@ const app: Application = express();
 // Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+import { correlationMiddleware } from '../middleware/correlationId.js';
+let isColdStart = true;
+app.use((req, res, next) => {
+    logger.info("request:init", {
+        correlationId: (req as any).correlationId,
+        coldStart: isColdStart,
+        lambdaName: process.env.AWS_LAMBDA_FUNCTION_NAME,
+    });
+    isColdStart = false;
+    next();
+});
 
 // Health check
 app.get('/reviews/health', (req: Request, res: Response) => {
